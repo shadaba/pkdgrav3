@@ -15,6 +15,7 @@ struct sidmParams {
     double dKappa;     // SIDM time step safety factor
     uint64_t uSeed;    // base seed (iSIDMSeed)
     uint64_t uStep;    // identifies the sub-step (bits of dTime), so draws differ between steps
+    int nNeighbors;    // target neighbour number of the SIDM kernel (nSIDMNeighbors)
 };
 
 #endif

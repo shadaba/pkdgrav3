@@ -124,6 +124,7 @@ cdef extern from "smooth/smoothfcn.h":
         SMOOTH_TYPE_SIDM_PROPOSE "SMX_SIDM_PROPOSE"
         SMOOTH_TYPE_SIDM_REPROPOSE "SMX_SIDM_REPROPOSE"
         SMOOTH_TYPE_SIDM_SCATTER "SMX_SIDM_SCATTER"
+        SMOOTH_TYPE_SIDM_PROPOSE_GATHER "SMX_SIDM_PROPOSE_GATHER"
 
 include "pkd_parameters.pxi"
 include "pkd_enumerations.pxi"

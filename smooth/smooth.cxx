@@ -292,6 +292,13 @@ static int smInitializeBasic(SMX* psmx, PKD pkd, SMF* smf, int nSmooth, int bPer
         smx->fcnSmooth = sidmPropose;
         helper = std::make_shared<SmoothHelperSIDMPropose>(pkd);
         break;
+    case SMX_SIDM_PROPOSE_GATHER:
+        assert(pkd->particles.present(PKD_FIELD::oSIDM));
+        assert(!pkd->bNoParticleOrder);
+        smx->fcnSmooth = sidmProposeGather;
+        smx->bGatherDark = 1;
+        helper = std::make_shared<SmoothHelperSIDMProposeGather>(pkd);
+        break;
     case SMX_SIDM_REPROPOSE:
         assert(pkd->particles.present(PKD_FIELD::oSIDM));
         assert(!pkd->bNoParticleOrder);
@@ -717,9 +724,17 @@ void smSmooth(SMX smx, SMF* smf) {
         break;
 #endif
     case SMX_SIDM_DENSITY:
-    case SMX_SIDM_PROPOSE:
         for (auto& p : pkd->particles) {
             if (p.is_active() && p.is_dark()) {
+                smSmoothSingle(smx, smf, p, ROOT, 0);
+                pkd->mdl->CacheCheck();
+            }
+        }
+        break;
+    case SMX_SIDM_PROPOSE:
+        /* kNN fallback: the active particles that SMX_SIDM_PROPOSE_GATHER did not handle */
+        for (auto& p : pkd->particles) {
+            if (p.is_active() && p.is_dark() && !(p.sidm().uFlags & SIDM_FLAG_DONE)) {
                 smSmoothSingle(smx, smf, p, ROOT, 0);
                 pkd->mdl->CacheCheck();
             }
@@ -941,6 +956,15 @@ uint64_t smReSmooth(SMX smx, SMF* smf, int iSmoothType) {
         }
         break;
 
+    case SMX_SIDM_PROPOSE_GATHER:
+        /* Fixed-radius proposal with the ball the particle chose at its previous SIDM step */
+        for (auto& p : pkd->particles) {
+            if (p.is_active() && p.is_dark() && p.sidm().fBallNext > 0.0f) {
+                smReSmoothSingle(smx, smf, p, p.sidm().fBallNext);
+                nSmoothed++;
+            }
+        }
+        break;
     case SMX_SIDM_REPROPOSE:
         for (auto& p : pkd->particles) {
             if (p.is_active() && p.is_dark() && (p.sidm().uFlags & SIDM_FLAG_PROPOSER)) {

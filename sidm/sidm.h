@@ -24,7 +24,12 @@
 ** sub-step are executed in increasing order of a random 64-bit pair key, as a serial code that
 ** processed pairs one at a time would do, but in parallel rounds:
 **
-**  SMX_SIDM_PROPOSE (round 1; kNN; combiner cache on the neighbours):
+**  SMX_SIDM_PROPOSE_GATHER, then SMX_SIDM_PROPOSE (round 1; combiner cache on the neighbours):
+**    the gather pass resets the sub-step state, gathers the dark particles within fBallNext = 1.2 x
+**    the particle's previous kNN ball and, when at least nSIDMNeighbors are found, keeps the nearest
+**    nSIDMNeighbors: the same neighbour list and ball as the kNN search, much cheaper. The kNN pass
+**    handles the active particles left over (first step, or the gather found too few).
+**    Both
 **    stores ball() = fBall, density(), sidm().fSigV and sidm().fDtSIDM for the active particle i,
 **    then for every neighbour j evaluates, from i's side,
 **        P_ij = 1/2 m_j (sigma(v)/m) v W(r_ij, h_i) dt_i      (physical v, physical W, dt_i of i's rung)
@@ -60,6 +65,17 @@ class SmoothHelperSIDMPropose : public SmoothHelper {
     explicit SmoothHelperSIDMPropose(pkdContext* pkd) : SmoothHelper(pkd, true) {}
 };
 
+void sidmProposeGather(particleStore::ParticleReference& p, float fBall, int nSmooth, NN* nnList, SMF* smf);
+/* Resets the sub-step state of all particles, so it is the first pass of a sub-step */
+class SmoothHelperSIDMProposeGather : public SmoothHelper {
+    virtual void init(void* pIn) override final;
+    virtual void combine(void* dst, const void* src, const void* key) override final;
+    virtual void initialize_local() override final;
+
+  public:
+    explicit SmoothHelperSIDMProposeGather(pkdContext* pkd) : SmoothHelper(pkd, true) {}
+};
+
 void sidmRepropose(particleStore::ParticleReference& p, float fBall, int nSmooth, NN* nnList, SMF* smf);
 class SmoothHelperSIDMRepropose : public SmoothHelper {
     virtual void init(void* pIn) override final;
@@ -83,7 +99,9 @@ class SmoothHelperSIDMScatter : public SmoothHelper {
 constexpr uint64_t SIDM_NO_KEY = UINT64_MAX;
 constexpr uint32_t SIDM_FLAG_SCATTERED = 1u; // set on a cached copy whose velocity was changed by SMX_SIDM_SCATTER
 constexpr uint32_t SIDM_FLAG_PROPOSER = 2u;  // the particle proposed at least one open candidate this round
-constexpr int SIDM_NOPEN_SHIFT = 8;          // uFlags bits 8..31: open candidates this particle proposed (minus the one it executed)
+constexpr uint32_t SIDM_FLAG_DONE = 4u;      // the particle made its first proposal of this sub-step
+constexpr int SIDM_NOPEN_SHIFT = 8;
+constexpr float SIDM_GATHER_MARGIN = 1.2f;   // gather radius / last kNN ball (1.2^3 = 1.7 x nSIDMNeighbors gathered)          // uFlags bits 8..31: open candidates this particle proposed (minus the one it executed)
 static inline uint32_t sidmNOpen(uint32_t uFlags) { return uFlags >> SIDM_NOPEN_SHIFT; }
 static inline uint32_t sidmSetNOpen(uint32_t uFlags, uint32_t n) { return (uFlags & ((1u << SIDM_NOPEN_SHIFT) - 1)) | (n << SIDM_NOPEN_SHIFT); }
 

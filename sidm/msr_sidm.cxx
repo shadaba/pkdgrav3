@@ -47,6 +47,7 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     s.dRhoFac = 1.0 / (a * a * a);
     s.dDelta = dDelta;
     s.dKappa = parameters.get_dSIDMTimestepKappa();
+    s.nNeighbors = parameters.get_nSIDMNeighbors();
     s.uSeed = uint64_t(parameters.get_iSIDMSeed());
     uint64_t bits;
     static_assert(sizeof(bits) == sizeof(dTime));
@@ -75,8 +76,13 @@ void MSR::SIDMScatter(double dTime, double dDelta) {
     */
     static uint64_t nScatterPrev = 0;
     ServiceSIDMStats::output st;
-    Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
+    ReSmooth(dTime, dDelta, SMX_SIDM_PROPOSE_GATHER, 1);
     mdl->RunService<ServiceSIDMStats>(&st, sizeof(st));
+    const uint64_t nKNN = st.nNotDone;
+    if (nKNN) {
+        Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
+        mdl->RunService<ServiceSIDMStats>(&st, sizeof(st));
+    }
     int nRounds = 0;
     while (st.nOpen > 0) {
         if (++nRounds > 64) {
@@ -92,7 +98,7 @@ void MSR::SIDMScatter(double dTime, double dDelta) {
     /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
     const uint64_t nEvents = (st.nScatterTotal - std::min(nScatterPrev, st.nScatterTotal)) / 2;
     nScatterPrev = st.nScatterTotal;
-    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e}\n", st.nActive, nEvents, st.nScatterTotal / 2, nRounds,
-          st.fPmaxActive, st.dtMinActive);
+    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e} kNN {}\n", st.nActive, nEvents, st.nScatterTotal / 2, nRounds,
+          st.fPmaxActive, st.dtMinActive, nKNN);
     if (st.fPmaxActive > 0.1) print_warning("WARNING: SIDM: max P_ij = {:.3f} > 0.1 (reduce dSIDMTimestepKappa or the time step)\n", st.fPmaxActive);
 }

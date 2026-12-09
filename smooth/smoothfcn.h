@@ -176,6 +176,7 @@ enum SMOOTH_TYPE {
     SMX_SIDM_PROPOSE,
     SMX_SIDM_REPROPOSE,
     SMX_SIDM_SCATTER,
+    SMX_SIDM_PROPOSE_GATHER,
 };
 
 extern void init_shared_gas_decorator(PKD pkd, void* dst);

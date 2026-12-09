@@ -134,7 +134,8 @@ struct SIDMFIELDS {
                              (float, fPmax),               // largest pair probability this particle evaluated (last step)
                              (uint32_t, nScatter),         // cumulative number of scatters
                              (uint32_t, nPropose),         // cumulative number of accepted draws proposed by this particle
-                             (uint32_t, uFlags));          // scratch flags
+                             (uint32_t, uFlags),           // scratch flags
+                             (float, fBallNext));          // kernel ball (2h) for the next SIDM step (0: use kNN)
 };
 
 //! \brief Enumerates all of the optional fields in a PARTICLE
