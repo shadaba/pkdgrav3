@@ -170,6 +170,7 @@ enum SMOOTH_TYPE {
     SMX_BH_STEP,
     SMX_BH_GASPIN,
     SMX_CHEM_ENRICHMENT,
+    SMX_SIDM_DENSITY,
 };
 
 extern void init_shared_gas_decorator(PKD pkd, void* dst);

@@ -384,6 +384,7 @@ def get_array(field,time=1.0,marked=False):
     * FIELD_BALL
     * FIELD_PARTICLE_ID
     * FIELD_GLOBAL_GID
+    * FIELD_SIDM
 
     :param number time: simulation time
     :param Boolean marked: retrieve only marked particles
@@ -414,6 +415,8 @@ def get_array(field,time=1.0,marked=False):
         T = np.uint64
     elif field == FIELD_GLOBAL_GID:
         T = np.uint64
+    elif field == FIELD_SIDM:
+        N[1] = 4 # SIDMFIELDS: fSigV, fDtSIDM (float32), nScatter, uFlags (uint32; use .view(np.uint32))
     else:
         raise ValueError("invalid array requested")
     a = np.zeros(N,dtype=T)

@@ -125,6 +125,14 @@ struct VELSMOOTH {
     BOOST_HANA_DEFINE_STRUCT(VELSMOOTH, (blitz::TinyVector<float, 3>, vmean), (float, divv), (float, veldisp2));
 };
 
+// Self-interacting dark matter (SIDM) per-particle state; see sidm/sidm.h.
+struct SIDMFIELDS {
+    BOOST_HANA_DEFINE_STRUCT(SIDMFIELDS, (float, fSigV),    // local 1D velocity dispersion (code units)
+                             (float, fDtSIDM),              // SIDM time step limit (code units)
+                             (uint32_t, nScatter),          // cumulative number of scatters
+                             (uint32_t, uFlags));           // scratch flags
+};
+
 //! \brief Enumerates all of the optional fields in a PARTICLE
 //!
 //! The PARTICLE structure can be minimally only four or eight bytes.
@@ -151,6 +159,7 @@ enum PKD_FIELD {
     oParticleID,
     oGlobalGid, /* global group id, uint64 */
     oNewRung,
+    oSIDM, /* SIDMFIELDS */
 
     oDecorator,
     MAX_FIELD
@@ -257,6 +266,8 @@ class particleStore : public dataStore<PARTICLE, PKD_FIELD>, protected Integeriz
     auto& RungDest(PARTICLE* p) const { return get<uint16_t[8]>(p, PKD_FIELD::oRungDest); }
     const auto& RungDest(const PARTICLE* p) const { return get<uint16_t[8]>(p, PKD_FIELD::oRungDest); }
     auto& VelSmooth(PARTICLE* p) const { return get<VELSMOOTH>(p, PKD_FIELD::oVelSmooth); }
+    auto& sidm(PARTICLE* p) const { return get<SIDMFIELDS>(p, PKD_FIELD::oSIDM); }
+    const auto& sidm(const PARTICLE* p) const { return get<SIDMFIELDS>(p, PKD_FIELD::oSIDM); }
     const auto& VelSmooth(const PARTICLE* p) const { return get<VELSMOOTH>(p, PKD_FIELD::oVelSmooth); }
 
     float soft0(const PARTICLE* p) const {
@@ -461,6 +472,7 @@ class particleStore : public dataStore<PARTICLE, PKD_FIELD>, protected Integeriz
         auto& ParticleID() const { return store().ParticleID(p); }
         auto& RungDest() const { return store().RungDest(p); }
         auto& VelSmooth() const { return store().VelSmooth(p); }
+        auto& sidm() const { return store().sidm(p); }
 
         auto soft() const { return store().soft(p); }
         auto soft0() const { return store().soft0(p); }

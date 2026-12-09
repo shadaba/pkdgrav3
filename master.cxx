@@ -398,6 +398,7 @@ uint64_t MSR::getMemoryModel() {
     if (parameters.get_bMemSoft()) mMemoryModel |= PKD_MODEL_SOFTENING;
     if (parameters.get_bMemVelSmooth()) mMemoryModel |= PKD_MODEL_VELSMOOTH;
     if (parameters.get_bMemNewRung()) mMemoryModel |= PKD_MODEL_NEWRUNG;
+    if (parameters.get_bDoSIDM()) mMemoryModel |= PKD_MODEL_SIDM | PKD_MODEL_VELOCITY | PKD_MODEL_DENSITY | PKD_MODEL_BALL;
 
     if (parameters.get_bMemNodeAcceleration()) mMemoryModel |= PKD_MODEL_NODE_ACCEL;
     if (parameters.get_bMemNodeVelocity()) mMemoryModel |= PKD_MODEL_NODE_VEL;

@@ -97,6 +97,7 @@ cdef extern from "core/particle.h":
         FIELD_BALL         "PKD_FIELD::oBall"
         FIELD_PARTICLE_ID  "PKD_FIELD::oParticleID"
         FIELD_GLOBAL_GID   "PKD_FIELD::oGlobalGid"
+        FIELD_SIDM         "PKD_FIELD::oSIDM"
 
 cdef extern from "smooth/smoothfcn.h":
     cpdef enum SMOOTH_TYPE:
@@ -119,6 +120,7 @@ cdef extern from "smooth/smoothfcn.h":
         SMOOTH_TYPE_BH_STEP "SMX_BH_STEP"
         SMOOTH_TYPE_BH_GASPIN "SMX_BH_GASPIN"
         SMOOTH_TYPE_CHEM_ENRICHMENT "SMX_CHEM_ENRICHMENT"
+        SMOOTH_TYPE_SIDM_DENSITY "SMX_SIDM_DENSITY"
 
 include "pkd_parameters.pxi"
 include "pkd_enumerations.pxi"

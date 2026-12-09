@@ -38,6 +38,7 @@
 #include "blackhole/merger.h"
 #include "blackhole/evolve.h"
 #include "blackhole/step.h"
+#include "sidm/sidm.h"
 #include "blackhole/drift.h"
 #ifdef STELLAR_EVOLUTION
     #include "stellarevolution/stellarevolution.h"
@@ -276,6 +277,14 @@ static int smInitializeBasic(SMX* psmx, PKD pkd, SMF* smf, int nSmooth, int bPer
         helper = std::make_shared<SmoothHelperChemEnrich>(pkd);
         break;
 #endif
+    case SMX_SIDM_DENSITY:
+        assert(!bSymmetric);
+        assert(pkd->particles.present(PKD_FIELD::oSIDM));
+        assert(pkd->particles.present(PKD_FIELD::oBall));
+        assert(pkd->particles.present(PKD_FIELD::oDensity));
+        smx->fcnSmooth = sidmDensity;
+        helper = std::make_shared<SmoothHelperSIDMDensity>(pkd, bSymmetric);
+        break;
     case SMX_BALL:
         assert(pkd->particles.present(PKD_FIELD::oBall));
         smx->fcnSmooth = BallSmooth;
@@ -686,6 +695,14 @@ void smSmooth(SMX smx, SMF* smf) {
         }
         break;
 #endif
+    case SMX_SIDM_DENSITY:
+        for (auto& p : pkd->particles) {
+            if (p.is_active() && p.is_dark()) {
+                smSmoothSingle(smx, smf, p, ROOT, 0);
+                pkd->mdl->CacheCheck();
+            }
+        }
+        break;
     default:
         for (auto& p : pkd->particles) {
             if (!smf->bMeshlessHydro) {

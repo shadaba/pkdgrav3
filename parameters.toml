@@ -2178,3 +2178,43 @@ At least one system experiences spurious SIGBUS singals during runtime that are
 not restricted to just PKDGRAV3. The workaround is to trap SIGBUS and continue.
 Obviously this is not ideal, but desperate times call for desperate measures.
 '''
+
+################################################################################
+########## Self-Interacting Dark Matter
+################################################################################
+["Self-Interacting Dark Matter"]
+docs='''
+Monte Carlo elastic self-scattering of dark matter particles (see sidm/sidm.h).
+Pairs within the kernel of an active particle scatter isotropically in their
+centre-of-mass frame with a probability set by the cross-section per unit mass.
+'''
+
+["Self-Interacting Dark Matter".bDoSIDM]
+flag="sidm"
+default=false
+help="enable self-interacting dark matter scattering"
+
+["Self-Interacting Dark Matter".dSIDMCrossSection]
+flag="sidmsigma"
+default=0.0
+help="SIDM cross-section per unit mass (sigma/m)_0 in cm^2/g"
+
+["Self-Interacting Dark Matter".dSIDMVelScale]
+flag="sidmw"
+default=0.0
+help="velocity scale w in km/s for sigma/m = (sigma/m)_0/(1+v^2/w^2)^2; <= 0 means constant"
+
+["Self-Interacting Dark Matter".nSIDMNeighbors]
+flag="sidmnn"
+default=32
+help="number of neighbours that set the SIDM kernel size"
+
+["Self-Interacting Dark Matter".dSIDMTimestepKappa]
+flag="sidmkappa"
+default=0.02
+help="SIDM time step safety factor kappa"
+
+["Self-Interacting Dark Matter".iSIDMSeed]
+flag="sidmseed"
+default=42
+help="base seed for the SIDM random draws"
