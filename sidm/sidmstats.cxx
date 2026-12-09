@@ -31,16 +31,23 @@ int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut)
                 ** q = min(1, dtGrav / T), T = min(fDtSIDM, dMaxGravSteps dtGrav), and then over
                 ** dt = dtGrav / q. The expected number of scatters per gravity step is exactly that
                 ** of evaluating every step, whatever q is, because the choice uses its own draw.
-                ** fDtSIDM = 0 (never evaluated): q = 1. */
-                const double dtGrav = 1.0 / double(uint64_t(1) << p.rung()); // units of dDelta
+                ** fDtSIDM = 0 (never evaluated): q = 1. fDtSIDM dates from the last evaluation: if the
+                ** gravity rung has deepened by k since then, the density has likely risen (rho ~ 1/t_dyn^2),
+                ** so T uses fDtSIDM / 4^k. */
+                const int iRung = p.rung();
+                const double dtGrav = 1.0 / double(uint64_t(1) << iRung); // units of dDelta
                 double q = 1.0;
                 if (s.fDtSIDM > 0.0f) {
-                    const double T = std::min(in.dMaxGravSteps * dtGrav, double(s.fDtSIDM) / in.dDelta);
+                    const int iRungEval = int((s.uFlags & SIDM_RUNG_MASK) >> SIDM_RUNG_SHIFT);
+                    const int k = std::max(0, iRung - iRungEval);
+                    const double dtSIDM = std::ldexp(double(s.fDtSIDM) / in.dDelta, -2 * k);
+                    const double T = std::min(in.dMaxGravSteps * dtGrav, dtSIDM);
                     q = std::min(1.0, dtGrav / T);
                 }
                 const uint64_t id = p.order();
                 bDue = q >= 1.0 || sidmUniform(sidmHash(in.uSeed, in.uStep, id, id, SIDM_STREAM_THIN)) < q;
                 s.fElapsed = dtGrav / q;
+                if (bDue) s.uFlags = (s.uFlags & ~SIDM_RUNG_MASK) | (uint32_t(std::min(iRung, 63)) << SIDM_RUNG_SHIFT);
             }
             if (bDue) s.uFlags |= SIDM_FLAG_DUE;
             else s.uFlags &= ~SIDM_FLAG_DUE;

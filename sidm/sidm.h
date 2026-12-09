@@ -100,8 +100,10 @@ constexpr uint32_t SIDM_FLAG_SCATTERED = 1u; // set on a cached copy whose veloc
 constexpr uint32_t SIDM_FLAG_PROPOSER = 2u;  // the particle proposed at least one open candidate this round
 constexpr uint32_t SIDM_FLAG_DONE = 4u;      // the particle made its first proposal of this sub-step
 constexpr uint32_t SIDM_FLAG_DUE = 8u;       // the particle's SIDM step ends at this sub-step (set by ServiceSIDMStats PREPARE)
-constexpr int SIDM_NOPEN_SHIFT = 8;          // uFlags bits 8..31: open candidates this particle proposed (minus the one it executed)
-constexpr float SIDM_GATHER_MARGIN = 1.2f;   // gather radius / last kNN ball (1.2^3 = 1.7 x nSIDMNeighbors gathered)
+constexpr int SIDM_RUNG_SHIFT = 4;           // uFlags bits 4..9: gravity rung at the particle's last SIDM evaluation
+constexpr uint32_t SIDM_RUNG_MASK = 63u << SIDM_RUNG_SHIFT;
+constexpr int SIDM_NOPEN_SHIFT = 16;       // uFlags bits 16..31: open candidates this particle proposed (minus the one it executed)
+constexpr float SIDM_GATHER_MARGIN = 1.2f; // gather radius / last kNN ball (1.2^3 = 1.7 x nSIDMNeighbors gathered)
 /* A particle takes an SIDM step at this sub-step (see MSR::SIDMScatter) */
 template <typename P>
 static inline bool sidmActive(const P& p) {

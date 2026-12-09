@@ -85,3 +85,32 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   the active count: 0.20 s mean at >= 1e5 active (874 sub-steps, 174 s), 4 ms at < 100 active.
   Rung-0 sub-steps still evaluate ~530k particles = N/4: the dSIDMMaxGravSteps = 4 cap, not dtSIDM,
   sets q in low-density regions. Next: Test 5 sigma/m = 1 with the cap at 16 and 64 (s1m16, s1m64).
+
+### 2026-12-10: thinning cap and staleness of fDtSIDM
+- leap Test 5 sigma/m = 1, dSIDMMaxGravSteps 16 / 64 (2f0afc88 binary, runtime parameter):
+
+  | cap | wall | overhead | P(k) | M(<2,4,8 eps) ratio | events | SIDM-active sum | max P | sub-steps P > 0.1 |
+  |---|---|---|---|---|---|---|---|---|
+  | 4  | 35.1 min | +33.7% | 3.9e-4 | 0.578 / 0.741 / 0.908 | 330,552 | 3.3e8 | 0.068 | 0 |
+  | 16 | 33.2 min | +26.3% | 4.2e-4 | 0.589 / 0.703 / 0.907 | 326,734 | 9.7e7 | 0.23 | 278 |
+  | 64 | 32.7 min | +24.6% | 2.9e-4 | 0.572 / 0.708 / 0.905 | 326,943 | 4.2e7 | 1.10 | 2,484 |
+
+  The gather pass fell only 290 -> 186 s for 3.4x fewer evaluations (cap 16): part of its cost is per
+  sub-step. A larger cap lets fDtSIDM go stale: max P rises.
+- leap Test 5 sigma/m = 10, cap 4 (945371): at step 98.8 after 3 h 20 min (every-sub-step: 154 min
+  in all). 122k sub-steps vs 80k; the excess starts at step ~70 (sub-steps per 10 steps, steps 70-99:
+  14.9k / 29.7k / 40.1k vs 8.4k / 13.6k / 23.9k). Max P per 10 steps 0.25-2.9 vs 0.03-0.21; min
+  dtSIDM late 2.3e-7 vs 3.9e-7. Events 4.02M at step 98.8 vs 4.07M at the end of the every-sub-step run.
+- Diagnosis: fDtSIDM is refreshed only when the particle is evaluated, and it also limits the gravity
+  rung. A particle on a long step (low density, fast) that falls into a dense core keeps its long
+  fDtSIDM, so its rung does not deepen and its next SIDM step is up to cap x its long gravity step:
+  P >> 1 against core particles.
+- Fix 1 (rung signal): store the gravity rung at the last evaluation (uFlags bits 4..9; nOpen moved to
+  bits 16..31); if the rung has deepened by k, use fDtSIDM / 4^k. Mac 64^3 sigma/m = 10, cap 16, up
+  to step 36: without fix max P 1.08 (716 sub-steps > 0.1), with it 0.87 (400); cap 4 without fix:
+  0.16 (7); every-sub-step: 0.05 (0). Helps, does not cure. Full run with fix 1, cap 16: max P 1.85,
+  1,550 sub-steps > 0.1, events 494k vs 417k every-sub-step, 183k sub-steps, 71 min: cap 16 is
+  unusable at sigma/m = 10 without fresher rate estimates.
+- Fix 2 (neighbour hint): a particle that has just been evaluated lowers each dark neighbour's
+  fDtSIDM to at most 2x its own (combiner cache, min; cached copies start at HUGE_VALF). Only with
+  bSIDMRungs, so Test 1 stays bitwise identical (checked). Mac test running.

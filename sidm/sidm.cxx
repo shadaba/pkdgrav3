@@ -92,6 +92,35 @@ static void sidmKeyMin(PKD pkd, void* dst, const void* src) {
     auto P2 = pkd->particles[static_cast<const PARTICLE*>(src)];
     P1.sidm().uKey = std::min(P1.sidm().uKey, P2.sidm().uKey);
 }
+/* Round 1 also carries the fDtSIDM hints (sidmHintNeighbours): cached copies start at HUGE_VALF */
+static void sidmKeyDtMin(PKD pkd, void* dst, const void* src) {
+    sidmKeyMin(pkd, dst, src);
+    auto P1 = pkd->particles[static_cast<PARTICLE*>(dst)];
+    auto P2 = pkd->particles[static_cast<const PARTICLE*>(src)];
+    P1.sidm().fDtSIDM = std::min(P1.sidm().fDtSIDM, P2.sidm().fDtSIDM);
+}
+static void sidmInitRound1(PKD pkd, void* pIn) {
+    auto p = pkd->particles[static_cast<PARTICLE*>(pIn)];
+    p.sidm().uKey = SIDM_NO_KEY;
+    p.sidm().fDtSIDM = HUGE_VALF;
+}
+/*
+** With per-particle SIDM steps (bElapsed) a particle's fDtSIDM dates from its last evaluation, which
+** can be several of its gravity steps ago: a particle on a long step that falls into a dense core
+** keeps a far too long fDtSIDM, both for its gravity rung and for its thinning. A particle that
+** has just been evaluated passes its fresh value to its neighbours: fDtSIDM_Q <= 2 fDtSIDM_P (the
+** factor 2 leaves the scatter of the density estimates between neighbours alone).
+*/
+static void sidmHintNeighbours(PKD pkd, const sidmParams& S, particleStore::ParticleReference& P, int nSmooth, NN* nnList) {
+    if (!S.bElapsed) return;
+    const float fHint = 2.0f * P.sidm().fDtSIDM;
+    for (int i = 0; i < nSmooth; ++i) {
+        auto Q = pkd->particles[nnList[i].pPart];
+        if (!Q.is_dark()) continue;
+        auto& qs = Q.sidm();
+        if (fHint < qs.fDtSIDM) qs.fDtSIDM = fHint;
+    }
+}
 
 static_assert(sizeof(SIDMFIELDS) == 48, "modules/PKDGRAV.py reads SIDMFIELDS as 12 x 4 bytes");
 
@@ -104,27 +133,25 @@ static void sidmResetSubStep(PKD pkd) {
         auto& s = p.sidm();
         s.uKey = SIDM_NO_KEY;
         s.uLastKey = 0;
-        s.uFlags &= SIDM_FLAG_DUE;
+        s.uFlags &= SIDM_FLAG_DUE | SIDM_RUNG_MASK;
         if (sidmActive(p)) s.fPmax = 0.0f;
     }
 }
 void SmoothHelperSIDMProposeGather::init(void* pIn) {
-    auto p = pkd->particles[static_cast<PARTICLE*>(pIn)];
-    p.sidm().uKey = SIDM_NO_KEY;
+    sidmInitRound1(pkd, pIn);
 }
 void SmoothHelperSIDMProposeGather::combine(void* dst, const void* src, const void* key) {
-    sidmKeyMin(pkd, dst, src);
+    sidmKeyDtMin(pkd, dst, src);
 }
 void SmoothHelperSIDMProposeGather::initialize_local() {
     sidmResetSubStep(pkd);
 }
 
 void SmoothHelperSIDMPropose::init(void* pIn) {
-    auto p = pkd->particles[static_cast<PARTICLE*>(pIn)];
-    p.sidm().uKey = SIDM_NO_KEY;
+    sidmInitRound1(pkd, pIn);
 }
 void SmoothHelperSIDMPropose::combine(void* dst, const void* src, const void* key) {
-    sidmKeyMin(pkd, dst, src);
+    sidmKeyDtMin(pkd, dst, src);
 }
 void SmoothHelperSIDMPropose::initialize_local() {
 } // runs after SMX_SIDM_PROPOSE_GATHER, which reset the sub-step
@@ -139,6 +166,7 @@ void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, 
     const double rate = P.density() * S.dRhoFac * sidmSigma(S, vchar) * vchar;
     ps.fDtSIDM = rate > 0.0 ? S.dKappa / rate : HUGE_VALF;
     sidmCandidates(pkd, S, P, fBall, nSmooth, nnList, true);
+    sidmHintNeighbours(pkd, S, P, nSmooth, nnList);
     ps.uFlags |= SIDM_FLAG_DONE;
     ps.fBallNext = SIDM_GATHER_MARGIN * fBall; // gather radius for the next SIDM step of this particle
 }
