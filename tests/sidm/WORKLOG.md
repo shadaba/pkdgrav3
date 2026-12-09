@@ -124,3 +124,22 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - Submitted on leap with 2967a4e3: Test 5 s1m4, s1m16, s10m16 (945377-945379). Mac halo seed test
   (4 seeds, cap 16, fixes): events 139,736 / 140,946 / 139,507 / 140,015 (mean 140,051, sd 630) vs
   every-sub-step mean 141,522 (sd 1,950): -1.0%, 1.4 sigma. Max P 0.07.
+- leap Test 5 sigma/m = 1 with fixes 1 + 2 (2967a4e3):
+
+  | cap | wall | overhead | P(k) | M(<2,4,8 eps) ratio | events | SIDM-active sum | max P | sub-steps P > 0.1 | sub-steps |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 4  | 35.3 min | +34.2% | 3.8e-4 | 0.598 / 0.741 / 0.916 | 328,748 | 3.3e8 | 0.037 | 0 | 5,429 |
+  | 16 | 34.2 min | +30.1% | 3.9e-4 | 0.604 / 0.738 / 0.923 | 333,091 | 1.1e8 | 0.061 | 0 | 5,695 |
+
+  Accuracy fixed (max P 0.061 at cap 16, was 0.23). Cost of cap 16 (run.log wallclocks, .timing
+  columns): gather 206 s, kNN 22 s, later rounds 30 s; gravity +51 s, tree +52 s, domain
+  decomposition +19 s, drift +7 s; total overhead 474 s. Rung-0 sub-steps: 149k active, gather
+  0.16 s, vs 528k and 0.27 s at cap 4: the gather pass collects neighbours once per bucket with any
+  due particle, and with independent draws (q ~ 1/16) ~64% of 16-particle buckets have one.
+- Change 3: thinning draws shared per tree bucket (one uniform per bucket and step; each particle
+  still due with probability q, so unbiased). Mac 64^3 sigma/m = 10 cap 16: events 456,393 (+8% vs
+  per-particle draws), 162k sub-steps, 1938 s; identical to per-particle draws until step ~50, then the
+  densest particles reach min dtSIDM 1.6e-7 (per-particle 1.7e-6; every-sub-step 2.9e-7 at the end):
+  the late densest-core evolution is chaotic. Halo seed test (4 seeds): 140,223 / 140,444 / 141,908 /
+  138,452 (mean 140,257, -0.9% vs every-sub-step): unbiased, but wall 255 s vs 258 s. No gain shown:
+  REVERTED (not committed).
