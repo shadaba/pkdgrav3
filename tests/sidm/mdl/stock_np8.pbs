@@ -1,0 +1,22 @@
+#!/bin/bash
+# Does the MDL assertion "CacheRequestMessages[iCoreFrom] == nullptr" also hit stock pkdgrav3 paths (no SIDM)?
+# 8 ranks x 3 threads on one leap node: stock SMX_DENSITY smooth, and a stock 32^3 gravity run (4 steps).
+#PBS -N sidm_mdlprobe
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=8
+#PBS -l walltime=00:15:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+T=$SIDM_ROOT/pkdgrav3/tests/sidm
+R=$SIDM_ROOT/runs/mdl_probe; rm -rf $R; mkdir -p $R; cd $R
+echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD)"
+cp $SIDM_ROOT/runs/test1_box/np1/box.std .
+ln -s $SIDM_ROOT/pkdgrav3/examples/euclid_z0_transfer_combined.dat .
+sed -e 's/^nGrid .*/nGrid = 32/' -e 's/^nSteps .*/nSteps = 4/' -e 's/^dRedTo .*/dRedTo = 40/' -e 's/^iOutInterval .*/iOutInterval = 0/' \
+    -e 's/^nGridPk .*/nGridPk = 0/' -e 's/^dSoft .*/dSoft = 6.25e-4/' $T/phase0/cdm128.par > cdm32.par
+for np in 2 4 8; do
+  timeout 120 mpirun --bind-to none -np $np $PKDGRAV3 -sz $((32/np-1)) $T/mdl/stock_density.py box.std > dens_np$np.log 2>&1
+  echo "stock density np=$np exit=$? ok=$(grep -c DENSONLY dens_np$np.log) assert=$(grep -c 'Assertion' dens_np$np.log)"
+  timeout 300 mpirun --bind-to none -np $np $PKDGRAV3 -sz $((32/np-1)) cdm32.par > grav_np$np.log 2>&1
+  echo "stock gravity np=$np exit=$? assert=$(grep -c 'Assertion' grav_np$np.log) last: $(grep Redshift grav_np$np.log | tail -1)"
+done
