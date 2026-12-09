@@ -19,6 +19,7 @@
 #define SMOOTHFCN_INCLUDED
 
 #include "pkd.h"
+#include "sidm/sidm_params.h"
 
 typedef struct smfParameters {
     int nSmooth;
@@ -64,6 +65,7 @@ typedef struct smfParameters {
     double dCCSNFBSpecEnergy;
     double dSNIaFBDelay;
     double dSNIaFBSpecEnergy;
+    struct sidmParams sidm; /* Self-interacting dark matter (sidm/sidm_params.h) */
     double dBHFBEff;
     double dBHFBEcrit;
     double dBHAccretionEddFac;
@@ -171,6 +173,9 @@ enum SMOOTH_TYPE {
     SMX_BH_GASPIN,
     SMX_CHEM_ENRICHMENT,
     SMX_SIDM_DENSITY,
+    SMX_SIDM_PROPOSE,
+    SMX_SIDM_REPROPOSE,
+    SMX_SIDM_SCATTER,
 };
 
 extern void init_shared_gas_decorator(PKD pkd, void* dst);

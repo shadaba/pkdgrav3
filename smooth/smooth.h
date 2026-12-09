@@ -48,6 +48,7 @@ typedef struct smContext {
     int bOwnCache;
     int iSmoothType;
     int bSearchGasOnly;
+    int bGatherDark; /* smGather returns dark matter instead of gas (SIDM) */
     blitz::TinyVector<double, 3> rLast; /* For the snake */
     PQ* pq;
     /*

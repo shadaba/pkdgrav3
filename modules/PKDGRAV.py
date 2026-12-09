@@ -367,6 +367,15 @@ def smooth(type,n=32,time=1.0,delta=0.0,symmetric=False,resmooth=False):
     else:
         msr0.Smooth(time,delta,type,symmetric,n)
 
+def sidm_scatter(time,delta):
+    """
+    One SIDM scattering sub-step for the active particles (needs a built tree and bDoSIDM).
+
+    :param number time: simulation time (also selects the random draws of this sub-step)
+    :param number delta: top-level time step; a particle on rung r uses delta/2^r
+    """
+    msr0.SIDMScatter(time,delta)
+
 def get_array(field,time=1.0,marked=False):
     """
     Retrieves an array with requested field.
@@ -416,7 +425,7 @@ def get_array(field,time=1.0,marked=False):
     elif field == FIELD_GLOBAL_GID:
         T = np.uint64
     elif field == FIELD_SIDM:
-        N[1] = 4 # SIDMFIELDS: fSigV, fDtSIDM (float32), nScatter, uFlags (uint32; use .view(np.uint32))
+        N[1] = 10 # SIDMFIELDS as 10 x 4 bytes: [0:2] uKey, [2:4] uLastKey (view uint64), 4 fSigV, 5 fDtSIDM, 6 fPmax, 7 nScatter, 8 nPropose, 9 uFlags (view uint32)
     else:
         raise ValueError("invalid array requested")
     a = np.zeros(N,dtype=T)

@@ -175,6 +175,7 @@ static int smInitializeBasic(SMX* psmx, PKD pkd, SMF* smf, int nSmooth, int bPer
     smx->nSmooth = nSmooth;
     smx->bPeriodic = bPeriodic;
     smx->bSearchGasOnly = 0;
+    smx->bGatherDark = 0;
     smx->iSmoothType = iSmoothType;
     /*
     ** Initialize the context for compressed nearest neighbor lists.
@@ -284,6 +285,26 @@ static int smInitializeBasic(SMX* psmx, PKD pkd, SMF* smf, int nSmooth, int bPer
         assert(pkd->particles.present(PKD_FIELD::oDensity));
         smx->fcnSmooth = sidmDensity;
         helper = std::make_shared<SmoothHelperSIDMDensity>(pkd, bSymmetric);
+        break;
+    case SMX_SIDM_PROPOSE:
+        assert(pkd->particles.present(PKD_FIELD::oSIDM));
+        assert(!pkd->bNoParticleOrder); /* pair draws are keyed on particle ids */
+        smx->fcnSmooth = sidmPropose;
+        helper = std::make_shared<SmoothHelperSIDMPropose>(pkd);
+        break;
+    case SMX_SIDM_REPROPOSE:
+        assert(pkd->particles.present(PKD_FIELD::oSIDM));
+        assert(!pkd->bNoParticleOrder);
+        smx->fcnSmooth = sidmRepropose;
+        smx->bGatherDark = 1;
+        helper = std::make_shared<SmoothHelperSIDMRepropose>(pkd);
+        break;
+    case SMX_SIDM_SCATTER:
+        assert(pkd->particles.present(PKD_FIELD::oSIDM));
+        assert(!pkd->bNoParticleOrder);
+        smx->fcnSmooth = sidmScatter;
+        smx->bGatherDark = 1;
+        helper = std::make_shared<SmoothHelperSIDMScatter>(pkd);
         break;
     case SMX_BALL:
         assert(pkd->particles.present(PKD_FIELD::oBall));
@@ -696,6 +717,7 @@ void smSmooth(SMX smx, SMF* smf) {
         break;
 #endif
     case SMX_SIDM_DENSITY:
+    case SMX_SIDM_PROPOSE:
         for (auto& p : pkd->particles) {
             if (p.is_active() && p.is_dark()) {
                 smSmoothSingle(smx, smf, p, ROOT, 0);
@@ -762,7 +784,7 @@ void smGather(SMX smx, double fBall2, TinyVector<double, 3> r) {
                 pEnd = kdn->upper();
                 for (pj = kdn->lower(); pj <= pEnd; ++pj) {
                     auto p = pkd->particles[pj];
-                    if (!p.is_gas()) continue;
+                    if (smx->bGatherDark ? !p.is_dark() : !p.is_gas()) continue;
                     TinyVector<double, 3> dr{r - p.position()};
                     double fDist2 = dot(dr, dr);
                     if (fDist2 <= fBall2) {
@@ -784,7 +806,7 @@ void smGather(SMX smx, double fBall2, TinyVector<double, 3> r) {
                 pEnd = kdn->upper();
                 for (pj = kdn->lower(); pj <= pEnd; ++pj) {
                     auto p = pkd->particles[mdl->Fetch<PARTICLE>(CID_PARTICLE, pj, id)];
-                    if (!p.is_gas()) continue;
+                    if (smx->bGatherDark ? !p.is_dark() : !p.is_gas()) continue;
                     TinyVector<double, 3> dr{r - p.position()};
                     double fDist2 = dot(dr, dr);
                     if (fDist2 <= fBall2) {
@@ -915,6 +937,24 @@ uint64_t smReSmooth(SMX smx, SMF* smf, int iSmoothType) {
                     smReSmoothSingle(smx, smf, p, p.ball());
                     nSmoothed++;
                 }
+            }
+        }
+        break;
+
+    case SMX_SIDM_REPROPOSE:
+        for (auto& p : pkd->particles) {
+            if (p.is_active() && p.is_dark() && (p.sidm().uFlags & SIDM_FLAG_PROPOSER)) {
+                smReSmoothSingle(smx, smf, p, p.ball());
+                nSmoothed++;
+            }
+        }
+        break;
+    case SMX_SIDM_SCATTER:
+        /* Returns the number of particles that hold a candidate key (0: this sub-step is done) */
+        for (auto& p : pkd->particles) {
+            if (p.is_dark() && p.sidm().uKey != SIDM_NO_KEY) {
+                nSmoothed++;
+                if (p.is_active()) smReSmoothSingle(smx, smf, p, p.ball());
             }
         }
         break;

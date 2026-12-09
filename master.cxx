@@ -1965,6 +1965,7 @@ void MSR::SmoothSetSMF(SMF* smf, double dTime, double dDelta, int nSmooth) {
     smf->gamma = parameters.get_dConstGamma();
     smf->dDelta = dDelta;
     smf->dEtaCourant = parameters.get_dEtaCourant();
+    if (parameters.get_bDoSIDM()) SIDMSetSMF(smf, dTime, dDelta);
     smf->bMeshlessHydro = MeshlessHydro();
     smf->bIterativeSmoothingLength = parameters.get_bIterativeSmoothingLength();
     smf->bConditionedBarthJespersen = parameters.get_bConditionedBarthJespersen();
@@ -3033,6 +3034,8 @@ int MSR::NewTopStepKDK(double& dTime,                                           
 
         BuildTree(bEwald);
     }
+    /* SIDM: scatter the active particles with their mid-step velocities, before the closing kick */
+    if (parameters.get_bDoSIDM()) SIDMScatter(dTime, dDelta);
 
     if (!uRung) {
         bKickOpen = !CheckForOutput(iStep, nSteps, dTime, pbDoCheckpoint, pbDoOutput);

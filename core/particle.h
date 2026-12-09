@@ -127,10 +127,14 @@ struct VELSMOOTH {
 
 // Self-interacting dark matter (SIDM) per-particle state; see sidm/sidm.h.
 struct SIDMFIELDS {
-    BOOST_HANA_DEFINE_STRUCT(SIDMFIELDS, (float, fSigV),    // local 1D velocity dispersion (code units)
-                             (float, fDtSIDM),              // SIDM time step limit (code units)
-                             (uint32_t, nScatter),          // cumulative number of scatters
-                             (uint32_t, uFlags));           // scratch flags
+    BOOST_HANA_DEFINE_STRUCT(SIDMFIELDS, (uint64_t, uKey), // best remaining candidate pair key this round (UINT64_MAX: none)
+                             (uint64_t, uLastKey),         // key of the last scatter of this particle this sub-step (0: none)
+                             (float, fSigV),               // local 1D velocity dispersion (stored velocity units)
+                             (float, fDtSIDM),             // SIDM time step limit (code time units)
+                             (float, fPmax),               // largest pair probability this particle evaluated (last step)
+                             (uint32_t, nScatter),         // cumulative number of scatters
+                             (uint32_t, nPropose),         // cumulative number of accepted draws proposed by this particle
+                             (uint32_t, uFlags));          // scratch flags
 };
 
 //! \brief Enumerates all of the optional fields in a PARTICLE

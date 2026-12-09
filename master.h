@@ -157,6 +157,9 @@ class MSR {
     void Checkpoint(int iStep, int nSteps, double dTime, double dDelta);
     void Write(std::string_view FileName, double dTime, int bCheckpoint);
     void WriteCompressed(std::string_view FileName, double dTime); // msr_writecompressed.cxx
+    // Self-interacting dark matter (sidm/msr_sidm.cxx)
+    void SIDMSetSMF(SMF* smf, double dTime, double dDelta);
+    void SIDMScatter(double dTime, double dDelta);
     void OutASCII(std::string_view File, int iType, int nDims, int iFileType);
     void OutArray(std::string_view File, int iType, int iFileType);
     void OutArray(std::string_view File, int iType);

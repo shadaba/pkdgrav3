@@ -1,0 +1,82 @@
+/*  This file is part of PKDGRAV3 (http://www.pkdgrav.org/).
+ *  Self-interacting dark matter (SIDM): master-side setup and the per-sub-step scattering call.
+ *
+ *  PKDGRAV3 is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ */
+#ifdef HAVE_CONFIG_H
+    #include "config.h"
+#else
+    #include "pkd_config.h"
+#endif
+#include "master.h"
+#include <cmath>
+#include <cstring>
+#include "smooth/smoothfcn.h"
+#include "sidm/sidm.h"
+
+/*
+** Units. With a physical unit system (dMsolUnit and dKpcUnit given, or a cosmological box set up
+** from nGrid/dBoxSize) dSIDMCrossSection is in cm^2/g and dSIDMVelScale in km/s. Without one
+** (pure code units, e.g. the unit tests) both are taken to be in code units.
+**
+** Comoving runs: positions are comoving and the stored velocity is v = a^2 dx/dt, so the physical
+** peculiar velocity is v/a and a comoving kernel density is divided by a^3 to make it physical.
+** The scattering itself is a rotation of the relative velocity in the CM frame; it is applied to
+** the stored velocities directly (the factor a cancels).
+*/
+void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
+    sidmParams& s = smf->sidm;
+    const bool bPhysicalUnits = (parameters.has_dMsolUnit() && parameters.has_dKpcUnit()) || parameters.get_nGrid() > 0;
+    if (bPhysicalUnits) {
+        const double gMass = units.dMsolUnit * MSOLG;
+        const double cmLength = units.dKpcUnit * KPCCM;
+        s.dSigmaCode = parameters.get_dSIDMCrossSection() * gMass / (cmLength * cmLength);
+        s.dKmPerSec = units.dKmPerSecUnit;
+    }
+    else {
+        s.dSigmaCode = parameters.get_dSIDMCrossSection();
+        s.dKmPerSec = 1.0;
+    }
+    s.dWKms = parameters.get_dSIDMVelScale();
+    const double a = Comove() ? csmTime2Exp(csm, dTime) : 1.0;
+    s.dVelFac = 1.0 / a;
+    s.dRhoFac = 1.0 / (a * a * a);
+    s.dDelta = dDelta;
+    s.dKappa = parameters.get_dSIDMTimestepKappa();
+    s.uSeed = uint64_t(parameters.get_iSIDMSeed());
+    uint64_t bits;
+    static_assert(sizeof(bits) == sizeof(dTime));
+    std::memcpy(&bits, &dTime, sizeof(bits));
+    s.uStep = bits;
+}
+
+/*
+** One SIDM sub-step for the currently active rungs. Call with a built tree, after the drift and
+** before the closing kick (so the velocities are the mid-step velocities of the KDK scheme).
+*/
+void MSR::SIDMScatter(double dTime, double dDelta) {
+    const int nNeighbors = parameters.get_nSIDMNeighbors();
+    if (parameters.get_bMemUnordered()) {
+        print_error("ERROR: bDoSIDM requires particle ids: set bMemUnordered = False\n");
+        Exit(1);
+    }
+    if (parameters.get_bDualTree()) {
+        print_error("ERROR: bDoSIDM does not support bDualTree yet\n");
+        Exit(1);
+    }
+    Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
+    uint64_t nOpen = ReSmooth(dTime, dDelta, SMX_SIDM_SCATTER, 1);
+    int nRounds = 1;
+    while (nOpen > 0) {
+        if (++nRounds > 64) {
+            print_warning("WARNING: SIDM: {} particles still hold candidates after 64 rounds; dropped\n", nOpen);
+            break;
+        }
+        ReSmooth(dTime, dDelta, SMX_SIDM_REPROPOSE, 1);
+        nOpen = ReSmooth(dTime, dDelta, SMX_SIDM_SCATTER, 1);
+    }
+    if (parameters.get_bVDetails()) print("SIDM: {} rounds\n", nRounds);
+}

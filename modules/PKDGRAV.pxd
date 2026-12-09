@@ -121,6 +121,9 @@ cdef extern from "smooth/smoothfcn.h":
         SMOOTH_TYPE_BH_GASPIN "SMX_BH_GASPIN"
         SMOOTH_TYPE_CHEM_ENRICHMENT "SMX_CHEM_ENRICHMENT"
         SMOOTH_TYPE_SIDM_DENSITY "SMX_SIDM_DENSITY"
+        SMOOTH_TYPE_SIDM_PROPOSE "SMX_SIDM_PROPOSE"
+        SMOOTH_TYPE_SIDM_REPROPOSE "SMX_SIDM_REPROPOSE"
+        SMOOTH_TYPE_SIDM_SCATTER "SMX_SIDM_SCATTER"
 
 include "pkd_parameters.pxi"
 include "pkd_enumerations.pxi"
@@ -178,6 +181,7 @@ cdef extern from "master.h":
         void WriteGroupStats(string fname, int nParallel)
         void Smooth(double dTime,double dDelta,int iSmoothType,int bSymmetric,int nSmooth)
         int ReSmooth(double dTime,double dDelta,int iSmoothType,int bSymmetric)
+        void SIDMScatter(double dTime,double dDelta)
         void OutASCII(const char *pszFile,int iType,int nDims,int iFileType)
         uint64_t CountSelected()
         void RecvArray(void *vBuffer,PKD_FIELD field,int iUnitSize,double dTime,bool bMarked)
@@ -296,6 +300,7 @@ cpdef reorder()
 cpdef measure_pk(int grid,int bins=*,double a=*,bool interlace=*,int order=*,double L=*)
 cpdef fof(double tau,int minmembers=*)
 cpdef smooth(SMOOTH_TYPE type,n=*,time=*,delta=*,symmetric=*,resmooth=*)
+cpdef sidm_scatter(double time,double delta)
 cpdef get_array(PKD_FIELD field,double time=*,bool marked=*)
 cpdef write_array(filename,OUT_TYPE field)
 

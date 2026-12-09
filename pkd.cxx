@@ -343,6 +343,8 @@ pkdContext::pkdContext(mdl::mdlClass* mdl, int nStore, int nDecoratorStore, int 
     ** 64 bit integer.
     */
     if (mMemoryModel & PKD_MODEL_GLOBALGID) particles.add<int64_t>(PKD_FIELD::oGlobalGid, "gid");
+    // SIDMFIELDS holds a uint64_t: add it with the 8-byte fields
+    if (mMemoryModel & PKD_MODEL_SIDM) particles.add<SIDMFIELDS>(PKD_FIELD::oSIDM, "sidm");
 
     if (mMemoryModel & PKD_MODEL_NEW_SPH) particles.add<sph::FIELDS>(PKD_FIELD::oNewSph, "hydro");
     if (mMemoryModel & PKD_MODEL_STRENGTH) particles.add<sph::STRENGTHFIELDS>(PKD_FIELD::oNewSphStr, "strength");
@@ -370,7 +372,6 @@ pkdContext::pkdContext(mdl::mdlClass* mdl, int nStore, int nDecoratorStore, int 
     if (mMemoryModel & PKD_MODEL_POTENTIAL) {
         particles.add<float>(PKD_FIELD::oPotential, "phi");
     }
-    if (mMemoryModel & PKD_MODEL_SIDM) particles.add<SIDMFIELDS>(PKD_FIELD::oSIDM, "sidm");
     particles.commit();
 
     /*
