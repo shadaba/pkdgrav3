@@ -240,6 +240,8 @@ void mpiClass::MessageCacheOpen(mdlMessageCacheOpen* message) {
             msg->action(this);
         }
         countCacheInflight.resize(Procs(), 0);
+        nCacheMsgSent.resize(Procs(), 0);
+        nCacheMsgRecv.resize(Procs(), 0);
         PendingRequests.set_capacity(Threads()); // This is very conservative, but uses some memory
 #ifdef DEBUG_COUNT_CACHE
         countCacheSend.resize(Procs());
@@ -288,6 +290,7 @@ void mpiClass::FinishCacheReceive(mdlMessageCacheReceive* message, MPI_Request r
     MPI_Get_count(&status, MPI_BYTE, &bytes);
     source = status.MPI_SOURCE;
     assert(source != Proc());
+    ++nCacheMsgRecv[source];
 
     CacheHeader* ph = reinterpret_cast<CacheHeader*>(message->getBuffer());
 #ifdef DEBUG_COUNT_CACHE
@@ -481,6 +484,7 @@ void mpiClass::MessageCacheRequest(mdlMessageCacheRequest* message) {
         }
         else {
             CacheRequestRendezvous[iCoreFrom] = true; // The REQUEST and RESPONSE need to Rendezvous
+            ++nCacheMsgSent[iProc];
             MPI_Isend(&message->header, sizeof(message->header) + message->key_size, MPI_BYTE, iProc, MDL_TAG_CACHECOM, commMDL, newRequest(message));
         }
     }
@@ -599,6 +603,7 @@ void mpiClass::MessageCacheReply(mdlMessageCacheReply* pFlush) {
     header->sequence = countCacheSend[iProc]++;
 #endif
     assert(iProc != Proc());
+    ++nCacheMsgSent[iProc];
     MPI_Issend(pFlush->getBuffer(), pFlush->getCount(), MPI_BYTE, iProc, MDL_TAG_CACHECOM, commMDL, newRequest(pFlush));
 }
 
@@ -877,6 +882,7 @@ void mpiClass::MessageFlushToRank(mdlMessageFlushToRank* pFlush) {
             header->sequence = countCacheSend[iProc]++;
 #endif
             assert(iProc != Proc());
+            ++nCacheMsgSent[iProc];
             MPI_Issend(pFlush->getBuffer(), pFlush->getCount(), MPI_BYTE, iProc, MDL_TAG_CACHECOM, commMDL, newRequest(pFlush));
         }
     }
@@ -1035,6 +1041,24 @@ void mpiClass::MessageCacheFlushOut(mdlMessageCacheFlushOut* message) {
 // Here we process any remainging incoming buffers
 void mpiClass::MessageCacheFlushLocal(mdlMessageCacheFlushLocal* message) {
     mdlMessageFlushToCore* flush;
+    // The global barrier guarantees that every flush sent to us was matched (MPI_Issend), but not that
+    // this thread has processed it: a completed receive can still be waiting for MPI_Testsome. Such a
+    // flush would be handed to the cores after the cache is closed (crash on the reset cache_helper)
+    // or combined into the next cache that uses this cid. Wait for every cache message sent to us.
+    if (Procs() > 1) {
+        std::vector<uint64_t> nExpected(Procs());
+        MPI_Alltoall(nCacheMsgSent.data(), 1, MPI_UINT64_T, nExpected.data(), 1, MPI_UINT64_T, commMDL);
+        auto pending = [&]() {
+            for (int i = 0; i < Procs(); ++i)
+                if (i != Proc() && nCacheMsgRecv[i] < nExpected[i]) return true;
+            return false;
+        };
+        while (pending()) {
+            bookkeeping();
+            checkMPI();
+            yield();
+        }
+    }
     for (int iCore = 0; iCore < Cores(); ++iCore) {
         if ((flush = flushBuffersByCore[iCore])) {
             pmdl[iCore]->wqCacheFlush.enqueue(*flush, localFlushBuffers);

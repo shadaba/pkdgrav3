@@ -571,6 +571,7 @@ class mpiClass : public mdlClass {
 
     std::vector<std::unique_ptr<mdlMessageCacheReceive>> msgCacheReceive;
     std::vector<uint32_t> countCacheInflight;
+    std::vector<uint64_t> nCacheMsgSent, nCacheMsgRecv; // MDL_TAG_CACHECOM messages per peer rank (see MessageCacheFlushLocal)
     #ifdef DEBUG_COUNT_CACHE
     std::vector<uint64_t> countCacheSend, countCacheRecv;
     #endif
