@@ -113,4 +113,14 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   unusable at sigma/m = 10 without fresher rate estimates.
 - Fix 2 (neighbour hint): a particle that has just been evaluated lowers each dark neighbour's
   fDtSIDM to at most 2x its own (combiner cache, min; cached copies start at HUGE_VALF). Only with
-  bSIDMRungs, so Test 1 stays bitwise identical (checked). Mac test running.
+  bSIDMRungs, so Test 1 stays bitwise identical (checked).
+- leap Test 5 sigma/m = 10, thinning cap 4, no fixes (945371, 2f0afc88), final: wall 211.1 min
+  (+704%; every-sub-step 154 min), 128,898 sub-steps, max P 3.27, events 4,101,027 (every-sub-step
+  4,074,930), P(k) 3.6e-3 (PASS), M(<2,4,8 eps) ratio 1.11 / 1.11 / 1.20.
+- Mac 64^3 L12.5 sigma/m = 10, 100 steps, -sz 8, fixes 1 + 2 (2967a4e3), cap 16: wall 768 s
+  (every-sub-step 1588 s, -52%; thinning cap 4 without fixes 1021 s); events 421,640 (+1.1% vs
+  417,221); max P 0.038 (every-sub-step 0.061); 45,408 sub-steps vs 66,141. Max P per 10 steps
+  stays 0.012-0.038 throughout (cap 4 without fixes: 0.06-0.37).
+- Submitted on leap with 2967a4e3: Test 5 s1m4, s1m16, s10m16 (945377-945379). Mac halo seed test
+  (4 seeds, cap 16, fixes): events 139,736 / 140,946 / 139,507 / 140,015 (mean 140,051, sd 630) vs
+  every-sub-step mean 141,522 (sd 1,950): -1.0%, 1.4 sigma. Max P 0.07.

@@ -1,5 +1,6 @@
 #!/bin/bash
-# SIDM Test 6: L = 100 Mpc/h, 256^3, z = 99 -> 0, CDM vs sigma/m = 1 and 10 cm^2/g (-v RUN=cdm|s1|s10).
+# SIDM Test 6: L = 100 Mpc/h, 256^3, z = 99 -> 0, CDM vs sigma/m = 1 and 10 cm^2/g (-v RUN=cdm|s1|s10;
+# s1m<N> / s10m<N>: with dSIDMMaxGravSteps = N).
 # Same ICs, cosmology and accuracy as tests/sidm/phase0/cdm128.par; P(k) every 10 steps, snapshot at z = 0.
 # Halos are found afterwards by analyze_cosmo.py (pkdgrav3's .fofstats came out empty with bNewKDK).
 # One leap node, 4 MPI ranks x 7 threads; wall clock from /usr/bin/time.
@@ -17,6 +18,8 @@ case $RUN in
   cdm) ;;
   s1)  printf 'bDoSIDM = True\ndSIDMCrossSection = 1.0\n' >> run.par ;;
   s10) printf 'bDoSIDM = True\ndSIDMCrossSection = 10.0\n' >> run.par ;;
+  s1m*)  printf 'bDoSIDM = True\ndSIDMCrossSection = 1.0\ndSIDMMaxGravSteps = %s\n' ${RUN#s1m} >> run.par ;;
+  s10m*) printf 'bDoSIDM = True\ndSIDMCrossSection = 10.0\ndSIDMMaxGravSteps = %s\n' ${RUN#s10m} >> run.par ;;
 esac
 ln -s $SIDM_ROOT/pkdgrav3/examples/euclid_z0_transfer_combined.dat .
 /usr/bin/time -v mpirun --bind-to none -np 4 $PKDGRAV3 -sz 7 run.par > run.log 2> time.log
