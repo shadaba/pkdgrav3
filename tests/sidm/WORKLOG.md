@@ -75,4 +75,13 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   iSIDMSeed 42/43/44/45: off 143,815 / 139,089 / 141,976 / 141,208 (mean 141,522, sd 1,950);
   thinning 139,249 / 136,737 / 143,550 / 140,965 (mean 140,125, sd 2,860). Difference -1.0%,
   0.8 sigma: consistent. (Run-to-run scatter of the event count is ~1.5-2%, far above Poisson.)
-- leap Test 5 sigma/m = 1 and 10 with 2f0afc88: submitted (945370, 945371).
+- leap Test 5 sigma/m = 1 with 2f0afc88 (945370): wall 35.1 min = +33.7% over CDM 26.3 min
+  (every-sub-step SIDM was +55%). P(k) 3.9e-4 (PASS). M(<2,4,8 eps) SIDM/CDM = 0.578 / 0.741 / 0.908
+  (every-sub-step: 0.556 / 0.726 / 0.920). Events 330,552 vs 332,013 every-sub-step (-0.4%).
+  Max P 0.068. Sub-steps 5,375 (CDM 4,548); SIDM-active sum 3.3e8 vs 1.27e9.
+- Where the remaining ~530 s goes (run.log wallclocks and .timing columns summed over the run):
+  gather pass (first ReSmooth of each sub-step) 290 s, other SIDM passes ~50 s; gravity +44 s,
+  tree +46 s, domain decomposition +20 s, drift +7 s (more sub-steps). The gather pass scales with
+  the active count: 0.20 s mean at >= 1e5 active (874 sub-steps, 174 s), 4 ms at < 100 active.
+  Rung-0 sub-steps still evaluate ~530k particles = N/4: the dSIDMMaxGravSteps = 4 cap, not dtSIDM,
+  sets q in low-density regions. Next: Test 5 sigma/m = 1 with the cap at 16 and 64 (s1m16, s1m64).
