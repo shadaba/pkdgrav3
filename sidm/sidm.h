@@ -83,6 +83,9 @@ class SmoothHelperSIDMScatter : public SmoothHelper {
 constexpr uint64_t SIDM_NO_KEY = UINT64_MAX;
 constexpr uint32_t SIDM_FLAG_SCATTERED = 1u; // set on a cached copy whose velocity was changed by SMX_SIDM_SCATTER
 constexpr uint32_t SIDM_FLAG_PROPOSER = 2u;  // the particle proposed at least one open candidate this round
+constexpr int SIDM_NOPEN_SHIFT = 8;          // uFlags bits 8..31: open candidates this particle proposed (minus the one it executed)
+static inline uint32_t sidmNOpen(uint32_t uFlags) { return uFlags >> SIDM_NOPEN_SHIFT; }
+static inline uint32_t sidmSetNOpen(uint32_t uFlags, uint32_t n) { return (uFlags & ((1u << SIDM_NOPEN_SHIFT) - 1)) | (n << SIDM_NOPEN_SHIFT); }
 
 /* Cubic spline M4 kernel W(r,h), normalised in 3D; r2 = r^2, ih = 1/h. */
 static inline double sidmKernelW(double r2, double ih) {

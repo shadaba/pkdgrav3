@@ -10,12 +10,14 @@
 struct SIDMStats {
     std::uint64_t nScatterTotal; // sum of nScatter over all particles (= 2 x cumulative events)
     std::uint64_t nActive;       // active dark-matter particles
+    std::uint64_t nOpen;         // open candidate pairs still to be executed (sum over proposers)
     double fPmaxActive;          // largest pair probability evaluated by an active particle in its last step
     double dtMinActive;          // smallest SIDM time step limit among active particles
     SIDMStats() {}
     SIDMStats& operator+=(const SIDMStats& rhs) {
         nScatterTotal += rhs.nScatterTotal;
         nActive += rhs.nActive;
+        nOpen += rhs.nOpen;
         fPmaxActive = std::max(fPmaxActive, rhs.fPmaxActive);
         dtMinActive = std::min(dtMinActive, rhs.dtMinActive);
         return *this;

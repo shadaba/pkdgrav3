@@ -59,7 +59,7 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
     const TinyVector<double, 3> vP = P.velocity();
     double pmax = ps.fPmax;
     uint64_t best = ps.uKey;
-    bool bProposer = false;
+    uint32_t nOpen = 0;
     for (int i = 0; i < nSmooth; ++i) {
         auto Q = pkd->particles[nnList[i].pPart];
         if (!Q.is_dark()) continue;
@@ -76,14 +76,15 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
         const uint64_t k = sidmPairKey(S, idP, idQ);
         auto& qs = Q.sidm();
         if (k <= ps.uLastKey || k <= qs.uLastKey) continue; // executed, or ordered before a scatter already done
-        bProposer = true;
+        ++nOpen;
         if (k < best) best = k;
         if (k < qs.uKey) qs.uKey = k;
     }
     ps.uKey = best;
     ps.fPmax = pmax;
-    if (bProposer) ps.uFlags |= SIDM_FLAG_PROPOSER;
+    if (nOpen) ps.uFlags |= SIDM_FLAG_PROPOSER;
     else ps.uFlags &= ~SIDM_FLAG_PROPOSER;
+    ps.uFlags = sidmSetNOpen(ps.uFlags, nOpen);
 }
 
 static void sidmKeyMin(PKD pkd, void* dst, const void* src) {

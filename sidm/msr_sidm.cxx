@@ -68,21 +68,28 @@ void MSR::SIDMScatter(double dTime, double dDelta) {
         print_error("ERROR: bDoSIDM does not support bDualTree yet\n");
         Exit(1);
     }
-    Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
-    uint64_t nOpen = ReSmooth(dTime, dDelta, SMX_SIDM_SCATTER, 1);
-    int nRounds = 1;
-    while (nOpen > 0) {
-        if (++nRounds > 64) {
-            print_warning("WARNING: SIDM: {} particles still hold candidates after 64 rounds; dropped\n", nOpen);
-            break;
-        }
-        ReSmooth(dTime, dDelta, SMX_SIDM_REPROPOSE, 1);
-        nOpen = ReSmooth(dTime, dDelta, SMX_SIDM_SCATTER, 1);
-    }
-    /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
+    /*
+    ** Rounds: scatter the mutually smallest open keys, then recompute the open candidates of the
+    ** proposers. A cheap reduction (ServiceSIDMStats) counts the open candidates, so a sub-step
+    ** without candidates costs one smooth pass and one with events 1 + 2 x rounds.
+    */
     static uint64_t nScatterPrev = 0;
     ServiceSIDMStats::output st;
+    Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
     mdl->RunService<ServiceSIDMStats>(&st, sizeof(st));
+    int nRounds = 0;
+    while (st.nOpen > 0) {
+        if (++nRounds > 64) {
+            print_warning("WARNING: SIDM: {} open candidates left after 64 rounds; dropped\n", st.nOpen);
+            break;
+        }
+        ReSmooth(dTime, dDelta, SMX_SIDM_SCATTER, 1);
+        // Always repropose after a scatter round: with the new velocities a proposer may accept pairs
+        // it had rejected, so the open count can only be known after this pass.
+        ReSmooth(dTime, dDelta, SMX_SIDM_REPROPOSE, 1);
+        mdl->RunService<ServiceSIDMStats>(&st, sizeof(st));
+    }
+    /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
     const uint64_t nEvents = (st.nScatterTotal - std::min(nScatterPrev, st.nScatterTotal)) / 2;
     nScatterPrev = st.nScatterTotal;
     print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e}\n", st.nActive, nEvents, st.nScatterTotal / 2, nRounds,
