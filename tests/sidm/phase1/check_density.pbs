@@ -10,7 +10,7 @@ T=$SIDM_ROOT/pkdgrav3/tests/sidm/phase1
 R=$SIDM_ROOT/runs/phase1_density; rm -rf $R; mkdir -p $R; cd $R
 echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD)"
 for np in 1 2 4 8; do
-  mpirun --bind-to none -np $np --map-by ppr:$np:node $PKDGRAV3 -sz $((32/np)) $T/check_density.py np$np > np$np.log 2>&1
+  timeout 300 mpirun --bind-to none -np $np $PKDGRAV3 -sz $((32/np-1)) $T/check_density.py np$np > np$np.log 2>&1
   echo "np=$np exit=$?"; grep PHASE1 np$np.log
 done
-python $T/compare_ranks.py np1 np2 np4 np8
+python $T/../compare_npz.py phase1_arrays np1 np2 np4 np8

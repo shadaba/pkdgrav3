@@ -8,6 +8,8 @@ conda activate "$PKD_ENV"
 unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH
 export PYTHONHOME=$CONDA_PREFIX
 export LD_LIBRARY_PATH=$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-# Single-node jobs: shared memory only (compute-4-3's fabric port is down; multi-node runs would need pml ucx over hfi1).
-export UCX_TLS=${UCX_TLS:-self,sm}
+# Single-node jobs only: Open MPI's ob1 PML over shared memory (vader). Measured with tests/sidm/leap_mpi_probe.pbs
+# (9 Dec 2026, compute-4-3): ob1+vader runs on 1 and 2 ranks; pml ucx (UCX_TLS=self,sm or the production verbs set)
+# fails, and the defaults hung. The fabric is unreliable between pride/leap nodes, so no multi-node SIDM jobs.
+export OMPI_MCA_pml=ob1 OMPI_MCA_btl=self,vader
 export PKDGRAV3=$SIDM_ROOT/build/pkdgrav3
