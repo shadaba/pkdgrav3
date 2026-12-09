@@ -142,21 +142,6 @@ void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, 
     ps.fBallNext = SIDM_GATHER_MARGIN * fBall; // gather radius for the next SIDM step of this particle
 }
 
-/*
-** SMX_SIDM_PROPOSE_GATHER: nnList holds all dark particles (self included) within the gather radius
-** fBallNext. If it has at least nNeighbors of them, the nNeighbors nearest are exactly the kNN list,
-** so the kernel (fBall = distance to the nNeighbors-th) is the one of SMX_SIDM_PROPOSE; otherwise
-** the particle is left to the kNN pass. A kNN ball keeps the pair rate estimate unbiased:
-** E[sum_j W(r_ij, r_k/2)] = n for Poisson points, which a ball tuned to the local density does not give.
-*/
-void sidmProposeGather(particleStore::ParticleReference& P, float fBallGather, int nSmooth, NN* nnList, SMF* smf) {
-    const int k = smf->sidm.nNeighbors;
-    if (nSmooth < k) return;
-    auto byDist = [](const NN& a, const NN& b) { return a.fDist2 < b.fDist2; };
-    std::nth_element(nnList, nnList + (k - 1), nnList + nSmooth, byDist);
-    std::sort(nnList, nnList + k, byDist);
-    sidmPropose(P, float(sqrt(nnList[k - 1].fDist2)), k, nnList, smf);
-}
 
 /*
 ** SMX_SIDM_REPROPOSE: later rounds (gather within ball; only particles that proposed last round)

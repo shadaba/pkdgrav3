@@ -65,7 +65,6 @@ class SmoothHelperSIDMPropose : public SmoothHelper {
     explicit SmoothHelperSIDMPropose(pkdContext* pkd) : SmoothHelper(pkd, true) {}
 };
 
-void sidmProposeGather(particleStore::ParticleReference& p, float fBall, int nSmooth, NN* nnList, SMF* smf);
 /* Resets the sub-step state of all particles, so it is the first pass of a sub-step */
 class SmoothHelperSIDMProposeGather : public SmoothHelper {
     virtual void init(void* pIn) override final;
