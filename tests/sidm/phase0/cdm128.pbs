@@ -1,0 +1,16 @@
+#!/bin/bash
+# Phase 0: baseline CDM run of the unmodified sidm branch (128^3, L=12.5 Mpc/h, z=99->0).
+# One leap node: 2 MPI ranks x 16 threads. Wall clock per step from cdm128.timing / run.log.
+#PBS -N sidm_p0_cdm128
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=2
+#PBS -l walltime=02:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+R=$SIDM_ROOT/runs/phase0_cdm128; rm -rf $R; mkdir -p $R; cd $R
+cp $SIDM_ROOT/pkdgrav3/tests/sidm/phase0/cdm128.par .
+ln -s $SIDM_ROOT/pkdgrav3/examples/euclid_z0_transfer_combined.dat .
+echo "node: $(hostname); $(lscpu | grep 'Model name'); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD)"
+/usr/bin/time -v mpirun --bind-to none -np 2 --map-by ppr:2:node $PKDGRAV3 -sz 16 cdm128.par > run.log 2> time.log
+echo "exit=$?"; grep -E "Elapsed|Maximum resident" time.log
+tail -5 run.log; ls -la
