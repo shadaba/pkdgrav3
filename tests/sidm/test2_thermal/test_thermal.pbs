@@ -1,0 +1,17 @@
+#!/bin/bash
+# SIDM Test 2 (thermalisation, 48^3, no gravity, main simulation loop) on 1, 2 and 4 MPI ranks of one leap node.
+# (8 ranks on one node hits a pre-existing MDL assertion also in stock pkdgrav3: tests/sidm/mdl/stock_np8.pbs.)
+#PBS -N sidm_t2_thermal
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4
+#PBS -l walltime=01:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+T=$SIDM_ROOT/pkdgrav3/tests/sidm/test2_thermal/test_thermal.py
+R=$SIDM_ROOT/runs/test2_thermal; rm -rf $R; mkdir -p $R; cd $R
+echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD)"
+for np in 1 2 4; do
+  for mode in aniso mix; do
+    PKD_LAUNCH="mpirun --bind-to none -np $np $PKDGRAV3 -sz $((32/np-1))" timeout 1200 python $T np${np}_$mode $mode 48 0.01 | grep TEST2
+  done
+done

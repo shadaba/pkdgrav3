@@ -1,17 +1,18 @@
 #!/bin/bash
-# SIDM Test 1 (uniform box, 32^3, 500 steps, Gamma dt = 0.002) on 1, 2, 4, 8 MPI ranks of one leap node,
+# SIDM Test 1 (uniform box, 32^3, 500 steps, Gamma dt = 0.002) on 1, 2, 4 MPI ranks of one leap node,
 # then a bitwise comparison of nScatter and velocities across the rank counts.
+# (8 ranks on one node hits a pre-existing MDL assertion also in stock pkdgrav3: tests/sidm/mdl/stock_np8.pbs.)
 #PBS -N sidm_t1_box
 #PBS -q workq
-#PBS -l select=1:ncpus=32:mpiprocs=8
+#PBS -l select=1:ncpus=32:mpiprocs=4
 #PBS -l walltime=00:30:00
 #PBS -j oe
 source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
 T=$SIDM_ROOT/pkdgrav3/tests/sidm
 R=$SIDM_ROOT/runs/test1_box; rm -rf $R; mkdir -p $R; cd $R
 echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD)"
-for np in 1 2 4 8; do
+for np in 1 2 4; do
   timeout 600 mpirun --bind-to none -np $np $PKDGRAV3 -sz $((32/np-1)) $T/test1_box/test_box.py np$np 32 500 0.002 > np$np.log 2>&1
   echo "np=$np exit=$?"; grep TEST1 np$np.log
 done
-python $T/compare_npz.py test1 np1 np2 np4 np8
+python $T/compare_npz.py test1 np1 np2 np4
