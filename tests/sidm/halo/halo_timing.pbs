@@ -19,4 +19,4 @@ case $RUN in
 esac
 python $H/analyze_halo.py $RUN
 awk 'NR==1{e0=$3} END{printf "HALO energy: E0 = %.6e, E(t=%.1f) = %.6e, dE/E0 = %+.2e\n", e0, $1, $3, ($3-e0)/e0}' $RUN/snap.log
-grep -E "^SIDM" $RUN/run.log | awk '{if($10+0>p)p=$10+0; n++} END{print "HALO SIDM sub-steps", n, "max P over run", p}'
+grep -E "^SIDM" $RUN/run.log | awk '{if($12+0>p)p=$12+0; n++} END{print "HALO SIDM sub-steps", n, "max P over run", p}'
