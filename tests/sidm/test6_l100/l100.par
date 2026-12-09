@@ -1,0 +1,32 @@
+# Test 6: L = 100 Mpc/h, 256^3, z = 99 -> 0 (the PBS script appends the SIDM settings)
+achOutName      = "l100"
+dBoxSize        = 100.0         # Mpc/h
+nGrid           = 256
+iLPT            = 2
+iSeed           = 314159265
+dRedFrom        = 99
+achTfFile       = "euclid_z0_transfer_combined.dat"
+h               = 0.67
+dOmega0         = 0.32
+dLambda         = 0.68
+dSigma8         = 0.83
+dSpectral       = 0.96
+iStartStep      = 0
+nSteps          = 100
+dRedTo          = 0.0
+bComove         = True
+bPeriodic       = True
+bEwald          = True
+dSoft           = 7.8125e-5     # 1/50 of mean interparticle spacing (box units), ~7.8 kpc/h comoving
+bEpsAccStep     = True
+dTheta          = 0.55
+nReplicas       = 1
+iOutInterval    = 100           # snapshot at z = 0 only
+nGridPk         = 256
+iPkInterval     = 10
+bVDetails       = True
+bOverwrite      = True
+bParaRead       = True
+bParaWrite      = False
+bMemUnordered   = False         # keep iOrder: SIDM pair hashing will need particle IDs
+bNewKDK         = True

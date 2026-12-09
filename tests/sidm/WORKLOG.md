@@ -1,0 +1,76 @@
+# SIDM in pkdgrav3: work log
+
+Branch `sidm` of the fork. Each entry: what changed, how it was measured, result.
+Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon Gold 6142,
+4 MPI ranks x 7 threads, ob1+vader, through PBS. Wall clock from `/usr/bin/time`.
+
+## Test status (latest)
+
+| Test | Status | Where / how |
+|---|---|---|
+| 1 uniform box rate, conservation, MPI invariance | PASS, bitwise identical at np 1/2/4 | leap + Mac, `test1_box/test_box.py` (Python driver) |
+| 2 thermalisation | PASS (lambda = 0.836 Gamma vs 0.808 expected, KS p = 1.0, kurtosis 3.004, dE/E ~ 1e-10) | leap, `test2_thermal` |
+| 3 Hernquist sigma/m = 1 (1 Gyr timing run) | runs, dE/E = -6.5e-5; full 10 Gyr not yet run | leap, `halo/` |
+| 4 Hernquist sigma/m = 50 | not converged: rung 15-18, too slow (see 2026-12-09) | leap, `halo/` |
+| 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: P(k) PASS; overhead under rework (see 2026-12-09) | leap, `test5_cosmo/` |
+
+## History
+
+### Up to 2026-12-08 (summary)
+- Parameters, smooth passes (propose / repropose / scatter rounds with mutual-min pair keys),
+  counter-based RNG, double-precision isotropic CM scatter, dtSIDM = kappa / (rho sigma v) limiter on
+  the gravity rung.
+- MDL fix (8956f9e5): cache flush messages from other ranks could arrive after a cache closed
+  (SIGSEGV in halo sigma/m = 50 at t = 87). Now counts messages per peer and waits for all.
+- Fixed-radius gather (6c9cb8ae): gather within 1.2 x the last kNN ball, keep the exact 32 nearest;
+  bitwise identical to kNN in Test 1. No speed gain.
+- Test 5 sigma/m = 1 with SIDM at every gravity sub-step: 40.6 min vs CDM 26.3 min = +55%.
+  P(k) 3.7e-4. M(<2,4,8 eps) SIDM/CDM = 0.556 / 0.726 / 0.920.
+- Mac benchmark, 128^3 z = 0, all active: SIDM sub-step 0.77 s vs gravity 0.59 s; ~90% of SIDM time
+  is neighbour finding. Cost ~ linear in nSIDMNeighbors (0.45 / 0.77 / 1.37 s at 16 / 32 / 64).
+
+### 2026-12-09: Test 5 sigma/m = 10 (every-sub-step SIDM, git 6c9cb8ae)
+- Wall 154.0 min = +486% over CDM. P(k) 3.6e-3 (PASS). Max P over run 0.21 (> 0.1).
+- M(<2,4,8 eps) SIDM/CDM = 1.39 / 1.22 / 1.21: centres denser than CDM (to be understood).
+- Cost is the number of sub-steps, not SIDM work: 80,468 sub-steps vs 4,548 (CDM) and 5,752
+  (sigma/m = 1); 61,414 of them with < 1000 SIDM-active particles. Sum of SIDM-active particles over
+  the run is similar (1.45e9 vs 1.27e9 for sigma/m = 1). Tree build per sub-step dominates
+  (timing file: Tree 77 s vs 0.5 s CDM at the last step). Remedy would be the dual tree (not
+  supported with SIDM yet).
+
+### 2026-12-09: iteration 1, per-particle SIDM rung (50db36e0) -- REJECTED
+- Each particle scatters on its own rung s = rung(fDtSIDM), set at the end of each SIDM step;
+  gravity rung forced >= s.
+- Test 1: bitwise identical (Python driver keeps the old path).
+- leap Test 5 sigma/m = 1: wall 32.2 min = +22.5%, P(k) 4.1e-4, M ratios 0.573 / 0.758 / 0.921,
+  SIDM-active sum 2.4e8 (5.4x fewer) -- but max P over run 0.59 and events 374k vs 332k.
+- Mac A/B, 64^3 L12.5 sigma/m = 10, 100 steps: rungs on vs off (bSIDMRungs = False):
+  events 521,665 vs 417,221 (+25%), max P 11.5 vs 0.061 (204 sub-steps with max P > 0.1),
+  sub-steps 144,763 vs 66,141. Wall 44 vs 26 min.
+- Diagnosis: s is fixed for the whole SIDM step from the rate at its start; particles falling into
+  denser regions keep a too-long step. Biased; rejected.
+
+### 2026-12-09: iteration 2, elapsed-time SIDM steps -- REJECTED
+- Each particle checked at the end of each of its gravity steps; scatters over the time elapsed
+  since its last SIDM step when one more gravity step would exceed min(fDtSIDM, 4 gravity steps).
+- Test 1 bitwise identical. Mac 64^3 sigma/m = 10: events 508,861 vs 417,221 (+22%), max P 0.15,
+  sub-steps 192,099 vs 66,141, wall 61 vs 26.5 min. Halo (below): 141,340 vs 143,815.
+- Diagnosis: whether to evaluate now depends on the current state (current gravity rung), so the
+  sampling of the rate along an orbit is correlated with the weights: biased.
+- (A first run of this iteration used a stale binary -- the build had failed on an apostrophe in a
+  parameter help string -- and was discarded.)
+
+### 2026-12-09: iteration 3, random thinning (testing)
+- At the end of each gravity step dtGrav a particle is evaluated with probability
+  q = min(1, dtGrav / T), T = min(fDtSIDM, dSIDMMaxGravSteps x dtGrav) (default 4), using its own
+  hash stream; when evaluated its pair probabilities use dt = dtGrav / q. The expected number of
+  scatters per gravity step equals that of evaluating every step, for any q: unbiased by
+  construction. Gravity keeps the dtSIDM limiter.
+- Test 1 (Python driver path): bitwise identical.
+- Mac 64^3 L12.5 sigma/m = 10, 100 steps, -sz 8 (off = bSIDMRungs False, same binary):
+  events 420,698 vs 417,221 (+0.8%); sub-steps 63,309 vs 66,141; SIDM-active sum 6.8e7 vs 1.7e8;
+  wall 17.0 vs 26.5 min (-36%). Max P 0.37 (147 sub-steps > 0.1; off: 0.061) -- rate estimate
+  is up to 4 gravity steps stale.
+- Mac isolated Hernquist halo, N = 1e5, sigma/m = 10, 0.2 Gyr, 20 steps, -sz 4/6, events by
+  iSIDMSeed: off 143,815 (42), 139,089 (43); thinning 139,249 (42), 136,737 (43). Seed-to-seed
+  scatter 3%, so the mean difference (-2.4%) is not yet significant; seeds 44, 45 running.

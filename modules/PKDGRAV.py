@@ -425,7 +425,7 @@ def get_array(field,time=1.0,marked=False):
     elif field == FIELD_GLOBAL_GID:
         T = np.uint64
     elif field == FIELD_SIDM:
-        N[1] = 12 # SIDMFIELDS as 12 x 4 bytes: [0:2] uKey, [2:4] uLastKey (view uint64), 4 fSigV, 5 fDtSIDM, 6 fPmax, 7 nScatter, 8 nPropose, 9 uFlags (view uint32), 10 fBallNext, 11 uRungSIDM (SIDM rung + 1, view uint32)
+        N[1] = 12 # SIDMFIELDS as 12 x 4 bytes: [0:2] uKey, [2:4] uLastKey (view uint64), 4 fSigV, 5 fDtSIDM, 6 fPmax, 7 nScatter, 8 nPropose, 9 uFlags (view uint32), 10 fBallNext, 11 fElapsed (SIDM step dtGrav/q of this sub-step / dDelta)
     else:
         raise ValueError("invalid array requested")
     a = np.zeros(N,dtype=T)

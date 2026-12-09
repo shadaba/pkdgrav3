@@ -99,22 +99,13 @@ constexpr uint64_t SIDM_NO_KEY = UINT64_MAX;
 constexpr uint32_t SIDM_FLAG_SCATTERED = 1u; // set on a cached copy whose velocity was changed by SMX_SIDM_SCATTER
 constexpr uint32_t SIDM_FLAG_PROPOSER = 2u;  // the particle proposed at least one open candidate this round
 constexpr uint32_t SIDM_FLAG_DONE = 4u;      // the particle made its first proposal of this sub-step
+constexpr uint32_t SIDM_FLAG_DUE = 8u;       // the particle's SIDM step ends at this sub-step (set by ServiceSIDMStats PREPARE)
 constexpr int SIDM_NOPEN_SHIFT = 8;          // uFlags bits 8..31: open candidates this particle proposed (minus the one it executed)
 constexpr float SIDM_GATHER_MARGIN = 1.2f;   // gather radius / last kNN ball (1.2^3 = 1.7 x nSIDMNeighbors gathered)
-/*
-** SIDM rung. Each dark particle scatters on its own rung s (step dDelta / 2^s), set from fDtSIDM at the
-** end of each of its SIDM steps (sidmUpdateRungs); the gravity rung is kept >= s (gravity/grav2.cxx), so
-** every SIDM step ends on a sub-step. Before the first SIDM step the gravity rung is used.
-** A particle is SIDM-active at a sub-step that synchronises rungs >= uRungLo when s >= uRungLo.
-*/
+/* A particle takes an SIDM step at this sub-step (see MSR::SIDMScatter) */
 template <typename P>
-static inline uint32_t sidmRung(const P& p) {
-    const uint32_t u = p.sidm().uRungSIDM;
-    return u ? u - 1 : p.rung();
-}
-template <typename P>
-static inline bool sidmActive(const P& p, uint32_t uRungLo) {
-    return p.is_active() && p.is_dark() && sidmRung(p) >= uRungLo;
+static inline bool sidmActive(const P& p) {
+    return p.is_dark() && (p.sidm().uFlags & SIDM_FLAG_DUE);
 }
 
 static inline uint32_t sidmNOpen(uint32_t uFlags) {
@@ -158,7 +149,7 @@ static inline uint64_t sidmHash(uint64_t seed, uint64_t step, uint64_t idA, uint
 static inline double sidmUniform(uint64_t h) {
     return (h >> 11) * 0x1.0p-53;
 } /* [0,1) */
-enum : uint64_t { SIDM_STREAM_ACCEPT = 1, SIDM_STREAM_KEY = 2, SIDM_STREAM_COSTH = 3, SIDM_STREAM_PHI = 4 };
+enum : uint64_t { SIDM_STREAM_ACCEPT = 1, SIDM_STREAM_KEY = 2, SIDM_STREAM_COSTH = 3, SIDM_STREAM_PHI = 4, SIDM_STREAM_THIN = 5 };
 static inline uint64_t sidmPairKey(const sidmParams& s, uint64_t idA, uint64_t idB) {
     uint64_t k = sidmHash(s.uSeed, s.uStep, idA, idB, SIDM_STREAM_KEY);
     return k == SIDM_NO_KEY ? k - 1 : k;

@@ -27,10 +27,13 @@ struct SIDMStats {
 };
 
 struct SIDMStatsInput {
-    double dDelta;              // top-level time step
-    std::uint32_t uRungLo;      // coarsest rung synchronised at this sub-step (SIDM-active: SIDM rung >= uRungLo)
-    std::uint32_t uMaxRung;     // iMaxRung (rungs are < iMaxRung)
-    std::uint32_t bUpdateRungs; // last call of the sub-step: set the next SIDM rung of the particles evaluated
+    enum { COUNT, PREPARE };
+    double dDelta;         // top-level time step
+    double dMaxGravSteps;  // an SIDM step spans at most this many of the particle's current gravity steps
+    std::int32_t bElapsed; // per-particle SIDM steps (fElapsed); otherwise every active particle is due
+    std::int32_t iMode;    // PREPARE: mark the particles that take an SIDM step now
+    std::uint64_t uSeed;   // iSIDMSeed
+    std::uint64_t uStep;   // sub-step id (bits of dTime), as in sidmParams
 };
 
 class ServiceSIDMStats : public TraverseCount<SIDMStats> {

@@ -107,7 +107,7 @@ uint64_t sidmProposeNodes(SMX smx, SMF* smf) {
         TinyVector<double, 3> A(0.0);
         for (auto pj = node->lower(); pj <= node->upper(); ++pj) {
             auto p = pkd->particles[pj];
-            if (!sidmActive(p, smf->sidm.uRungLo)) continue;
+            if (!sidmActive(p)) continue;
             const float R = p.sidm().fBallNext;
             if (!(R > 0.0f)) continue;
             A = blitz::max(A, abs(p.position() - c) + double(R));

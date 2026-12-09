@@ -16,7 +16,7 @@ struct sidmParams {
     uint64_t uSeed;    // base seed (iSIDMSeed)
     uint64_t uStep;    // identifies the sub-step (bits of dTime), so draws differ between steps
     int nNeighbors;    // target neighbour number of the SIDM kernel (nSIDMNeighbors)
-    uint32_t uRungLo;  // coarsest rung synchronised at this sub-step: SIDM-active particles have SIDM rung >= uRungLo
+    int bElapsed;      // SIDM step = fElapsed * dDelta (bSIDMRungs); otherwise dDelta / 2^rung
 };
 
 #endif

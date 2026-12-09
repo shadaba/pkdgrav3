@@ -1,0 +1,24 @@
+#!/bin/bash
+# SIDM Test 6: L = 100 Mpc/h, 256^3, z = 99 -> 0, CDM vs sigma/m = 1 and 10 cm^2/g (-v RUN=cdm|s1|s10).
+# Same ICs, cosmology and accuracy as tests/sidm/phase0/cdm128.par; P(k) every 10 steps, snapshot at z = 0.
+# Halos are found afterwards by analyze_cosmo.py (pkdgrav3's .fofstats came out empty with bNewKDK).
+# One leap node, 4 MPI ranks x 7 threads; wall clock from /usr/bin/time.
+#PBS -N sidm_t6_l100
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4
+#PBS -l walltime=48:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+T=$SIDM_ROOT/pkdgrav3/tests/sidm
+R=$SIDM_ROOT/runs/test6_l100/$RUN; rm -rf $R; mkdir -p $R; cd $R
+echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); run $RUN"
+sed -e "s/^achOutName .*/achOutName = \"$RUN\"/" $T/test6_l100/l100.par > run.par
+case $RUN in
+  cdm) ;;
+  s1)  printf 'bDoSIDM = True\ndSIDMCrossSection = 1.0\n' >> run.par ;;
+  s10) printf 'bDoSIDM = True\ndSIDMCrossSection = 10.0\n' >> run.par ;;
+esac
+ln -s $SIDM_ROOT/pkdgrav3/examples/euclid_z0_transfer_combined.dat .
+/usr/bin/time -v mpirun --bind-to none -np 4 $PKDGRAV3 -sz 7 run.par > run.log 2> time.log
+echo "exit=$?"; grep -E "Elapsed|Maximum resident" time.log
+grep "^SIDM" run.log | awk '{if($12+0>p)p=$12+0; n++} END{if(n) print "SIDM sub-steps", n, "max P over run", p}'

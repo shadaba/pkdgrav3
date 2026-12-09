@@ -735,7 +735,7 @@ void smSmooth(SMX smx, SMF* smf) {
     case SMX_SIDM_PROPOSE:
         /* kNN fallback: the active particles that SMX_SIDM_PROPOSE_GATHER did not handle */
         for (auto& p : pkd->particles) {
-            if (sidmActive(p, smf->sidm.uRungLo) && !(p.sidm().uFlags & SIDM_FLAG_DONE)) {
+            if (sidmActive(p) && !(p.sidm().uFlags & SIDM_FLAG_DONE)) {
                 smSmoothSingle(smx, smf, p, ROOT, 0);
                 pkd->mdl->CacheCheck();
             }

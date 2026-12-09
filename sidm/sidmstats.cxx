@@ -11,7 +11,6 @@ static_assert(std::is_standard_layout_v<ServiceSIDMStats::output>);
 int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut) {
     auto& out = *static_cast<output*>(vout);
     const auto& in = *static_cast<const input*>(vin);
-    const float fiDelta = 1.0 / in.dDelta;
     auto pkd = pst->plcl->pkd;
     out.nScatterTotal = 0;
     out.nActive = 0;
@@ -25,14 +24,30 @@ int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut)
         auto& s = p.sidm();
         out.nScatterTotal += s.nScatter;
         if (s.uFlags & SIDM_FLAG_PROPOSER) out.nOpen += sidmNOpen(s.uFlags);
-        if (sidmActive(p, in.uRungLo)) {
+        if (in.iMode == SIDMStatsInput::PREPARE) {
+            bool bDue = p.is_active();
+            if (in.bElapsed && bDue) {
+                /* Random thinning, at the end of each gravity step dtGrav: evaluate with probability
+                ** q = min(1, dtGrav / T), T = min(fDtSIDM, dMaxGravSteps dtGrav), and then over
+                ** dt = dtGrav / q. The expected number of scatters per gravity step is exactly that
+                ** of evaluating every step, whatever q is, because the choice uses its own draw.
+                ** fDtSIDM = 0 (never evaluated): q = 1. */
+                const double dtGrav = 1.0 / double(uint64_t(1) << p.rung()); // units of dDelta
+                double q = 1.0;
+                if (s.fDtSIDM > 0.0f) {
+                    const double T = std::min(in.dMaxGravSteps * dtGrav, double(s.fDtSIDM) / in.dDelta);
+                    q = std::min(1.0, dtGrav / T);
+                }
+                const uint64_t id = p.order();
+                bDue = q >= 1.0 || sidmUniform(sidmHash(in.uSeed, in.uStep, id, id, SIDM_STREAM_THIN)) < q;
+                s.fElapsed = dtGrav / q;
+            }
+            if (bDue) s.uFlags |= SIDM_FLAG_DUE;
+            else s.uFlags &= ~SIDM_FLAG_DUE;
+        }
+        if (sidmActive(p)) {
             ++out.nActive;
             if (!(s.uFlags & SIDM_FLAG_DONE)) ++out.nNotDone;
-            else if (in.bUpdateRungs) {
-                /* next SIDM step: from fDtSIDM (same rounding as the gravity rungs), and it must start on this sub-step */
-                const uint32_t r = pkdDtToRungInverse(s.fDtSIDM, fiDelta, in.uMaxRung - 1);
-                s.uRungSIDM = std::max(r, in.uRungLo) + 1;
-            }
             out.fPmaxActive = std::max(out.fPmaxActive, double(s.fPmax));
             if (s.fDtSIDM > 0.0f) out.dtMinActive = std::min(out.dtMinActive, double(s.fDtSIDM));
         }

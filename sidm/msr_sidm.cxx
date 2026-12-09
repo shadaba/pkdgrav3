@@ -28,7 +28,7 @@
 ** The scattering itself is a rotation of the relative velocity in the CM frame; it is applied to
 ** the stored velocities directly (the factor a cancels).
 */
-static uint32_t uSIDMRungLo = 0; // set by SIDMScatter for the smooth passes of its sub-step
+static int bSIDMElapsed = 0; // set by SIDMScatter for the smooth passes of its sub-step
 
 void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     sidmParams& s = smf->sidm;
@@ -50,7 +50,7 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     s.dDelta = dDelta;
     s.dKappa = parameters.get_dSIDMTimestepKappa();
     s.nNeighbors = parameters.get_nSIDMNeighbors();
-    s.uRungLo = uSIDMRungLo;
+    s.bElapsed = bSIDMElapsed;
     s.uSeed = uint64_t(parameters.get_iSIDMSeed());
     uint64_t bits;
     static_assert(sizeof(bits) == sizeof(dTime));
@@ -59,9 +59,10 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
 }
 
 /*
-** One SIDM sub-step for the particles whose SIDM step ends now (uRung: coarsest rung synchronised).
-** bSIDMRungs: give each particle its own SIDM rung (main time-stepping loop); otherwise the gravity
-** rung sets the SIDM step. Call with a built tree, after the drift and
+** One SIDM sub-step. bSIDMRungs (main time-stepping loop): at the end of each of its gravity steps a
+** particle is evaluated with probability q = min(1, dtGrav / min(fDtSIDM, dSIDMMaxGravSteps dtGrav)),
+** over dt = dtGrav / q (unbiased random thinning; see sidm/sidmstats.cxx). Otherwise (Python
+** drivers) every active particle scatters over its gravity step dDelta / 2^rung. Call with a built tree, after the drift and
 ** before the closing kick (so the velocities are the mid-step velocities of the KDK scheme).
 */
 void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRungs) {
@@ -80,13 +81,18 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     ** without candidates costs one smooth pass and one with events 1 + 2 x rounds.
     */
     static uint64_t nScatterPrev = 0;
-    uSIDMRungLo = uRung;
+    bSIDMElapsed = bSIDMRungs;
     ServiceSIDMStats::input in;
     in.dDelta = dDelta;
-    in.uRungLo = uRung;
-    in.uMaxRung = parameters.get_iMaxRung();
-    in.bUpdateRungs = 0;
+    in.dMaxGravSteps = parameters.get_dSIDMMaxGravSteps();
+    in.bElapsed = bSIDMRungs;
+    in.uSeed = uint64_t(parameters.get_iSIDMSeed());
+    static_assert(sizeof(in.uStep) == sizeof(dTime));
+    std::memcpy(&in.uStep, &dTime, sizeof(in.uStep));
+    in.iMode = SIDMStatsInput::PREPARE; // mark the particles that take an SIDM step now
     ServiceSIDMStats::output st;
+    mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
+    in.iMode = SIDMStatsInput::COUNT;
     ReSmooth(dTime, dDelta, SMX_SIDM_PROPOSE_GATHER, 1);
     mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
     const uint64_t nKNN = st.nNotDone;
@@ -107,10 +113,6 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
         mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
     }
     /* Next SIDM rung of the particles evaluated this sub-step (their velocities are final now) */
-    if (bSIDMRungs) { // not from Python drivers, which take one step of dDelta / 2^rung per call
-        in.bUpdateRungs = 1;
-        mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
-    }
     /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
     const uint64_t nEvents = (st.nScatterTotal - std::min(nScatterPrev, st.nScatterTotal)) / 2;
     nScatterPrev = st.nScatterTotal;

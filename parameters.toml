@@ -2222,4 +2222,9 @@ help="base seed for the SIDM random draws"
 ["Self-Interacting Dark Matter".bSIDMRungs]
 flag="sidmrungs"
 default=true
-help="scatter each particle on its own SIDM rung (from dSIDMTimestepKappa) instead of at every gravity sub-step"
+help="per-particle SIDM steps by random thinning: evaluate a particle at a gravity step with probability q = dtGrav / min(dtSIDM, dSIDMMaxGravSteps dtGrav), over dtGrav / q"
+
+["Self-Interacting Dark Matter".dSIDMMaxGravSteps]
+flag="sidmmaxgrav"
+default=4.0
+help="with bSIDMRungs, an SIDM step spans at most this many of its current gravity steps"

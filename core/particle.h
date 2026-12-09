@@ -136,7 +136,7 @@ struct SIDMFIELDS {
                              (uint32_t, nPropose),         // cumulative number of accepted draws proposed by this particle
                              (uint32_t, uFlags),           // scratch flags
                              (float, fBallNext),           // kernel ball (2h) for the next SIDM step (0: use kNN)
-                             (uint32_t, uRungSIDM));       // SIDM rung + 1 (0: not set yet, use the gravity rung)
+                             (float, fElapsed));           // SIDM step of this sub-step (dtGrav / q), in units of dDelta
 };
 
 //! \brief Enumerates all of the optional fields in a PARTICLE
