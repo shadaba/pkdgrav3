@@ -60,7 +60,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - (A first run of this iteration used a stale binary -- the build had failed on an apostrophe in a
   parameter help string -- and was discarded.)
 
-### 2026-12-09: iteration 3, random thinning (testing)
+### 2026-12-09: iteration 3, random thinning (2f0afc88) -- unbiased on Mac checks
 - At the end of each gravity step dtGrav a particle is evaluated with probability
   q = min(1, dtGrav / T), T = min(fDtSIDM, dSIDMMaxGravSteps x dtGrav) (default 4), using its own
   hash stream; when evaluated its pair probabilities use dt = dtGrav / q. The expected number of
@@ -72,5 +72,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   wall 17.0 vs 26.5 min (-36%). Max P 0.37 (147 sub-steps > 0.1; off: 0.061) -- rate estimate
   is up to 4 gravity steps stale.
 - Mac isolated Hernquist halo, N = 1e5, sigma/m = 10, 0.2 Gyr, 20 steps, -sz 4/6, events by
-  iSIDMSeed: off 143,815 (42), 139,089 (43); thinning 139,249 (42), 136,737 (43). Seed-to-seed
-  scatter 3%, so the mean difference (-2.4%) is not yet significant; seeds 44, 45 running.
+  iSIDMSeed 42/43/44/45: off 143,815 / 139,089 / 141,976 / 141,208 (mean 141,522, sd 1,950);
+  thinning 139,249 / 136,737 / 143,550 / 140,965 (mean 140,125, sd 2,860). Difference -1.0%,
+  0.8 sigma: consistent. (Run-to-run scatter of the event count is ~1.5-2%, far above Poisson.)
+- leap Test 5 sigma/m = 1 and 10 with 2f0afc88: submitted (945370, 945371).
