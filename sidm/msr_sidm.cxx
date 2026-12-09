@@ -16,6 +16,7 @@
 #include <cstring>
 #include "smooth/smoothfcn.h"
 #include "sidm/sidm.h"
+#include "sidm/sidmstats.h"
 
 /*
 ** Units. With a physical unit system (dMsolUnit and dKpcUnit given, or a cosmological box set up
@@ -78,5 +79,13 @@ void MSR::SIDMScatter(double dTime, double dDelta) {
         ReSmooth(dTime, dDelta, SMX_SIDM_REPROPOSE, 1);
         nOpen = ReSmooth(dTime, dDelta, SMX_SIDM_SCATTER, 1);
     }
-    if (parameters.get_bVDetails()) print("SIDM: {} rounds\n", nRounds);
+    /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
+    static uint64_t nScatterPrev = 0;
+    ServiceSIDMStats::output st;
+    mdl->RunService<ServiceSIDMStats>(&st, sizeof(st));
+    const uint64_t nEvents = (st.nScatterTotal - std::min(nScatterPrev, st.nScatterTotal)) / 2;
+    nScatterPrev = st.nScatterTotal;
+    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e}\n", st.nActive, nEvents, st.nScatterTotal / 2, nRounds,
+          st.fPmaxActive, st.dtMinActive);
+    if (st.fPmaxActive > 0.1) print_warning("WARNING: SIDM: max P_ij = {:.3f} > 0.1 (reduce dSIDMTimestepKappa or the time step)\n", st.fPmaxActive);
 }

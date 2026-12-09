@@ -653,6 +653,7 @@ void pkdReadFIO(PKD pkd, FIO fio, uint64_t iFirst, int nLocal, double dvFac, dou
         p.set_marked(true);
         p.set_density(0.0);
         if (p.have_ball()) p.set_ball(0.0);
+        if (pkd->particles.present(PKD_FIELD::oSIDM)) memset(&p.sidm(), 0, sizeof(SIDMFIELDS));
         /*
         ** Clear the accelerations so that the timestepping calculations do not
         ** get funny uninitialized values!

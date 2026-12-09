@@ -425,6 +425,11 @@ void pkdParticleWorkDone(workParticle* wp) {
                 }
 
                 // Further timestep criteria go here
+                // SIDM: kappa / scattering rate, from the last SMX_SIDM_PROPOSE of this particle (0 = not yet set)
+                if (pkd->particles.present(PKD_FIELD::oSIDM) && p.is_dark()) {
+                    const float dtSIDM = p.sidm().fDtSIDM;
+                    if (dtSIDM > 0.0f) dT = std::min(dT, dtSIDM);
+                }
 
                 // Calculate rung from timestep size
                 uNewRung = pkdDtToRungInverse(dT, fiDelta, wp->ts->uMaxRung - 1);

@@ -994,6 +994,7 @@ int pltMoveIC(PST pst, void* vin, int nIn, void* vout, int nOut) {
             if (pkd->bNoParticleOrder) p.set_group(0);
             else p.set_new_rung(0);
             if (pkd->particles.present(PKD_FIELD::oPotential)) p.potential() = 0;
+            if (pkd->particles.present(PKD_FIELD::oSIDM)) memset(&p.sidm(), 0, sizeof(SIDMFIELDS));
             if (in->bICgas) {
                 auto pgas = pkd->particles[i + in->nMove];
                 pgas = p;
