@@ -1,0 +1,22 @@
+#!/bin/bash
+# Isolated Hernquist halo, N = 1e5, first 1 Gyr: wall-clock cost and energy drift of CDM, sigma/m = 1 and 50
+# (kappa = 0.02 and 0.1). Selected by -v RUN=cdm|s1|s50k02|s50k10. One leap node, 4 ranks x 7 threads.
+#PBS -N sidm_halo_t
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4
+#PBS -l walltime=12:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+H=$SIDM_ROOT/pkdgrav3/tests/sidm/halo
+R=$SIDM_ROOT/runs/halo_timing; mkdir -p $R; cd $R
+echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); run $RUN"
+export PKD_LAUNCH="mpirun --bind-to none -np 4 $PKDGRAV3 -sz 7"
+case $RUN in
+  cdm)    python $H/run_halo.py $RUN 0    1e5 1.0 100 10 ;;
+  s1)     python $H/run_halo.py $RUN 1    1e5 1.0 100 10 ;;
+  s50k02) python $H/run_halo.py $RUN 50   1e5 1.0 100 10 0.02 ;;
+  s50k10) python $H/run_halo.py $RUN 50   1e5 1.0 100 10 0.1 ;;
+esac
+python $H/analyze_halo.py $RUN
+awk 'NR==1{e0=$3} END{printf "HALO energy: E0 = %.6e, E(t=%.1f) = %.6e, dE/E0 = %+.2e\n", e0, $1, $3, ($3-e0)/e0}' $RUN/snap.log
+grep -E "^SIDM" $RUN/run.log | awk '{if($10+0>p)p=$10+0; n++} END{print "HALO SIDM sub-steps", n, "max P over run", p}'
