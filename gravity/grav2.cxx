@@ -433,6 +433,10 @@ void pkdParticleWorkDone(workParticle* wp) {
 
                 // Calculate rung from timestep size
                 uNewRung = pkdDtToRungInverse(dT, fiDelta, wp->ts->uMaxRung - 1);
+                // SIDM: never coarser than the SIDM rung, so every SIDM step ends on an existing sub-step
+                if (pkd->particles.present(PKD_FIELD::oSIDM) && p.is_dark() && p.sidm().uRungSIDM) {
+                    uNewRung = std::max(uNewRung, uint8_t(p.sidm().uRungSIDM - 1));
+                }
 
                 // Limit rung such that it only differs by a maximum of nRungCorrection from those it is interacting with
                 // See doi:10.1088/0004-637X/697/2/L99 for an explanation

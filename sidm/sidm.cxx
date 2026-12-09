@@ -53,7 +53,7 @@ void sidmDensity(particleStore::ParticleReference& P, float fBall, int nSmooth, 
 */
 static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, bool bCountDraws) {
     auto& ps = P.sidm();
-    const double dt = S.dDelta / double(uint64_t(1) << P.rung());
+    const double dt = S.dDelta / double(uint64_t(1) << sidmRung(P));
     const double ih = 2.0 / fBall;
     const uint64_t idP = P.order();
     const TinyVector<double, 3> vP = P.velocity();
@@ -126,7 +126,8 @@ void SmoothHelperSIDMPropose::init(void* pIn) {
 void SmoothHelperSIDMPropose::combine(void* dst, const void* src, const void* key) {
     sidmKeyMin(pkd, dst, src);
 }
-void SmoothHelperSIDMPropose::initialize_local() {} // runs after SMX_SIDM_PROPOSE_GATHER, which reset the sub-step
+void SmoothHelperSIDMPropose::initialize_local() {
+} // runs after SMX_SIDM_PROPOSE_GATHER, which reset the sub-step
 
 void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, SMF* smf) {
     PKD pkd = smf->pkd;
@@ -141,7 +142,6 @@ void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, 
     ps.uFlags |= SIDM_FLAG_DONE;
     ps.fBallNext = SIDM_GATHER_MARGIN * fBall; // gather radius for the next SIDM step of this particle
 }
-
 
 /*
 ** SMX_SIDM_REPROPOSE: later rounds (gather within ball; only particles that proposed last round)

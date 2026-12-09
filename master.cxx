@@ -3035,7 +3035,7 @@ int MSR::NewTopStepKDK(double& dTime,                                           
         BuildTree(bEwald);
     }
     /* SIDM: scatter the active particles with their mid-step velocities, before the closing kick */
-    if (parameters.get_bDoSIDM()) SIDMScatter(dTime, dDelta);
+    if (parameters.get_bDoSIDM()) SIDMScatter(dTime, dDelta, uRung, parameters.get_bSIDMRungs());
 
     if (!uRung) {
         bKickOpen = !CheckForOutput(iStep, nSteps, dTime, pbDoCheckpoint, pbDoOutput);

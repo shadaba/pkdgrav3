@@ -2218,3 +2218,8 @@ help="SIDM time step safety factor kappa"
 flag="sidmseed"
 default=42
 help="base seed for the SIDM random draws"
+
+["Self-Interacting Dark Matter".bSIDMRungs]
+flag="sidmrungs"
+default=true
+help="scatter each particle on its own SIDM rung (from dSIDMTimestepKappa) instead of at every gravity sub-step"

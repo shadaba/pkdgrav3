@@ -28,6 +28,8 @@
 ** The scattering itself is a rotation of the relative velocity in the CM frame; it is applied to
 ** the stored velocities directly (the factor a cancels).
 */
+static uint32_t uSIDMRungLo = 0; // set by SIDMScatter for the smooth passes of its sub-step
+
 void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     sidmParams& s = smf->sidm;
     const bool bPhysicalUnits = (parameters.has_dMsolUnit() && parameters.has_dKpcUnit()) || parameters.get_nGrid() > 0;
@@ -48,6 +50,7 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     s.dDelta = dDelta;
     s.dKappa = parameters.get_dSIDMTimestepKappa();
     s.nNeighbors = parameters.get_nSIDMNeighbors();
+    s.uRungLo = uSIDMRungLo;
     s.uSeed = uint64_t(parameters.get_iSIDMSeed());
     uint64_t bits;
     static_assert(sizeof(bits) == sizeof(dTime));
@@ -56,10 +59,12 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
 }
 
 /*
-** One SIDM sub-step for the currently active rungs. Call with a built tree, after the drift and
+** One SIDM sub-step for the particles whose SIDM step ends now (uRung: coarsest rung synchronised).
+** bSIDMRungs: give each particle its own SIDM rung (main time-stepping loop); otherwise the gravity
+** rung sets the SIDM step. Call with a built tree, after the drift and
 ** before the closing kick (so the velocities are the mid-step velocities of the KDK scheme).
 */
-void MSR::SIDMScatter(double dTime, double dDelta) {
+void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRungs) {
     const int nNeighbors = parameters.get_nSIDMNeighbors();
     if (parameters.get_bMemUnordered()) {
         print_error("ERROR: bDoSIDM requires particle ids: set bMemUnordered = False\n");
@@ -75,13 +80,19 @@ void MSR::SIDMScatter(double dTime, double dDelta) {
     ** without candidates costs one smooth pass and one with events 1 + 2 x rounds.
     */
     static uint64_t nScatterPrev = 0;
+    uSIDMRungLo = uRung;
+    ServiceSIDMStats::input in;
+    in.dDelta = dDelta;
+    in.uRungLo = uRung;
+    in.uMaxRung = parameters.get_iMaxRung();
+    in.bUpdateRungs = 0;
     ServiceSIDMStats::output st;
     ReSmooth(dTime, dDelta, SMX_SIDM_PROPOSE_GATHER, 1);
-    mdl->RunService<ServiceSIDMStats>(&st, sizeof(st));
+    mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
     const uint64_t nKNN = st.nNotDone;
     if (nKNN) {
         Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
-        mdl->RunService<ServiceSIDMStats>(&st, sizeof(st));
+        mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
     }
     int nRounds = 0;
     while (st.nOpen > 0) {
@@ -93,12 +104,17 @@ void MSR::SIDMScatter(double dTime, double dDelta) {
         // Always repropose after a scatter round: with the new velocities a proposer may accept pairs
         // it had rejected, so the open count can only be known after this pass.
         ReSmooth(dTime, dDelta, SMX_SIDM_REPROPOSE, 1);
-        mdl->RunService<ServiceSIDMStats>(&st, sizeof(st));
+        mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
+    }
+    /* Next SIDM rung of the particles evaluated this sub-step (their velocities are final now) */
+    if (bSIDMRungs) { // not from Python drivers, which take one step of dDelta / 2^rung per call
+        in.bUpdateRungs = 1;
+        mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
     }
     /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
     const uint64_t nEvents = (st.nScatterTotal - std::min(nScatterPrev, st.nScatterTotal)) / 2;
     nScatterPrev = st.nScatterTotal;
-    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e} kNN {}\n", st.nActive, nEvents, st.nScatterTotal / 2, nRounds,
-          st.fPmaxActive, st.dtMinActive, nKNN);
+    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e} kNN {} rung {}\n", st.nActive, nEvents, st.nScatterTotal / 2, nRounds,
+          st.fPmaxActive, st.dtMinActive, nKNN, uRung);
     if (st.fPmaxActive > 0.1) print_warning("WARNING: SIDM: max P_ij = {:.3f} > 0.1 (reduce dSIDMTimestepKappa or the time step)\n", st.fPmaxActive);
 }

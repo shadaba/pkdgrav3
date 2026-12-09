@@ -26,11 +26,18 @@ struct SIDMStats {
     }
 };
 
+struct SIDMStatsInput {
+    double dDelta;              // top-level time step
+    std::uint32_t uRungLo;      // coarsest rung synchronised at this sub-step (SIDM-active: SIDM rung >= uRungLo)
+    std::uint32_t uMaxRung;     // iMaxRung (rungs are < iMaxRung)
+    std::uint32_t bUpdateRungs; // last call of the sub-step: set the next SIDM rung of the particles evaluated
+};
+
 class ServiceSIDMStats : public TraverseCount<SIDMStats> {
   public:
     static constexpr std::string_view name = "SIDMStats";
-    typedef void input;
-    explicit ServiceSIDMStats(PST pst, std::string_view service_name = name, int nInBytes = 0) : TraverseCount(pst, service_name, nInBytes) {}
+    typedef SIDMStatsInput input;
+    explicit ServiceSIDMStats(PST pst, std::string_view service_name = name, int nInBytes = sizeof(input)) : TraverseCount(pst, service_name, nInBytes) {}
 
   protected:
     virtual int Service(PST pst, void* vin, int nIn, void* vout, int nOut);
