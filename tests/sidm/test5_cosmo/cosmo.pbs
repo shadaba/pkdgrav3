@@ -1,6 +1,7 @@
 #!/bin/bash
 # SIDM Test 5: L = 12.5 Mpc/h, 128^3, z = 99 -> 0, CDM vs sigma/m = 1 and 10 cm^2/g (-v RUN=cdm|s1|s10).
-# Same ICs, cosmology and accuracy as tests/sidm/phase0/cdm128.par; FoF halos (b = 0.2) and P(k).
+# Same ICs, cosmology and accuracy as tests/sidm/phase0/cdm128.par; P(k) every 10 steps, snapshot at z = 0.
+# Halos are found afterwards by analyze_cosmo.py (pkdgrav3's .fofstats came out empty with bNewKDK).
 # One leap node, 4 MPI ranks x 7 threads; wall clock from /usr/bin/time.
 #PBS -N sidm_t5_cosmo
 #PBS -q workq
@@ -12,12 +13,6 @@ T=$SIDM_ROOT/pkdgrav3/tests/sidm
 R=$SIDM_ROOT/runs/test5_cosmo/$RUN; rm -rf $R; mkdir -p $R; cd $R
 echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); run $RUN"
 sed -e "s/^achOutName .*/achOutName = \"$RUN\"/" $T/phase0/cdm128.par > run.par
-cat >> run.par <<PAR
-bFindGroups     = True
-dTau            = $(python -c "print(0.2/128)")
-nMinMembers     = 32
-nMemEphemeral   = 8
-PAR
 case $RUN in
   cdm) ;;
   s1)  printf 'bDoSIDM = True\ndSIDMCrossSection = 1.0\n' >> run.par ;;
