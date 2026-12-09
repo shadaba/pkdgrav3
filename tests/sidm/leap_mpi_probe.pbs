@@ -1,0 +1,22 @@
+#!/bin/bash
+# Probe which Open MPI transport settings let pkdgrav3 run on one leap node (each try is capped at 90 s).
+#PBS -N sidm_mpiprobe
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=8
+#PBS -l walltime=00:20:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+T=$SIDM_ROOT/pkdgrav3/tests/sidm/phase1/check_density.py
+R=$SIDM_ROOT/runs/mpi_probe; rm -rf $R; mkdir -p $R; cd $R
+echo "node: $(hostname)"
+try() { # name, np, threads, mpirun options...
+  local name=$1 np=$2 sz=$3; shift 3
+  timeout 90 mpirun --bind-to none -np $np "$@" $PKDGRAV3 -sz $sz $T $name > $name.log 2>&1
+  echo "$name exit=$? $(grep -c 'PHASE1 RESULT PASS' $name.log) pass"
+}
+try ob1_np1_sz4  1 4  --mca pml ob1 --mca btl self,vader
+try ob1_np1_sz31 1 31 --mca pml ob1 --mca btl self,vader
+try ob1_np2_sz4  2 4  --mca pml ob1 --mca btl self,vader
+UCX_TLS=self,sm try ucxsm_np2_sz4 2 4 --mca pml ucx
+UCX_TLS=rc_verbs,ud_verbs,self,sm UCX_NET_DEVICES=hfi1_0:1 try ucxprod_np2_sz4 2 4 --mca pml ucx -x UCX_TLS -x UCX_NET_DEVICES
+try default_np1_sz4 1 4
