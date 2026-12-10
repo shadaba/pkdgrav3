@@ -216,8 +216,10 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - Cap 64 (945391, 128^3, kappa 0.04): 31.8 min vs 31.4 min at cap 16 (no gain); active particles
   summed over sub-steps 44.6M vs 93.6M, but gather 189 vs 182 s: the gather cost comes from the dense
   cores, where q = 1 at any cap, not from the thinned low-density particles. Max P 0.135 (0.084 at
-  cap 16). Cap 16 stays the default. The 256^3 cap-64 run (945390) is left running as a check at
-  the larger scale.
+  cap 16). Cap 16 stays the default.
+- Cap 64 at 256^3 (945390, kappa 0.04): 114.0 min vs 115.7 min at cap 16 (-1.5%); gather 401 vs 518 s,
+  rounds 215 vs 216 s, tree 716 vs 718 s; events 1,710,298 (+0.2%); max P over run 0.325 (0.163 at
+  cap 16). Not worth the larger pair probabilities: rejected, cap 16 stays.
 - Mac profile (macOS `sample`, 40 s at steps 85-90 of a 64^3 L12.5 sigma/m = 1 run, kappa 0.04,
   cap 16, -sz 8; 271 s wall for 100 steps): of the busy samples, gravity (walk, P-P, P-C, Ewald,
   local expansions) ~45k; SIDM ~4k: gather tree walk `collect` 2.2k, per-sink distance loop 1.1k,
