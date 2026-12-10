@@ -175,3 +175,10 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   Open: physical (core collapse of small halos) or numerical (SIDM at the resolution limit)?
 - Defaults changed: dSIDMTimestepKappa 0.02 -> 0.04, dSIDMMaxGravSteps 4 -> 16 (bSIDMRungs stays on).
   Test 1 bitwise identical. tests/sidm/halo/run_halo.py still passes kappa explicitly (0.02 default).
+- 256^3 kappa 0.02 halos (analyze_l100.py on a compute node, 12.7 min, 15 GB): FoF multiplicity
+  SIDM/CDM consistent with Poisson in every bin (N >= 32: 10,042 / 9,973 ... N >= 65,536: 5 / 5).
+  20 most massive halos (N = 30k-144k), shells 0-8-16-31-62-125-250-500 kpc/h, median mass ratio:
+  0.38 / 0.40 / 0.52 / 0.90 / 1.13 / 1.05 / 1.02: cores of ~30-60 kpc/h, mass moved to 60-125 kpc/h.
+  sigma_1D within 2 / 8 eps: 1.18 / 1.01 (hotter, isothermal core). Per-halo M(<2 eps) ratios
+  0.19-0.58 for 17 halos, 1.01, and two outliers 5.3 and 17.0 (likely the centre finder picking a
+  different clump; centre offsets now printed). Mean ratios are dominated by these: use medians.

@@ -108,7 +108,10 @@ for d in sys.argv[2:]:
     lab, cnt = fof(x); del lab
     mult = np.histogram(cnt, bins=NBINS)[0]
     print(f'TEST6 {nm} FoF multiplicity N >= ' + ', '.join(f'{int(b)}: {n}/{n0}' for b, n, n0 in zip(NBINS[:-1], mult, mult0) if n0 > 0))
-    P = [profile(x, v, m, centre(x, c, 0.01)) for c in cent]
+    cs = [centre(x, c, 0.01) for c in cent]
+    P = [profile(x, v, m, c) for c in cs]
+    off = [np.sqrt(np.sum((lambda d: d - np.round(d))(c1 - c0) ** 2)) * L * 1e3 for c1, c0 in zip(cs, cent)]
+    print(f'TEST6 {nm} centre offset SIDM - CDM per halo (kpc/h): ' + ' '.join(f'{o:.0f}' for o in off))
     rho = np.array([np.where(p0[0] > 0, p[0] / np.where(p0[0] > 0, p0[0], 1.0), np.nan) for p, p0 in zip(P, prof0)])
     sig = np.array([p[1] / p0[1] for p, p0 in zip(P, prof0)])
     print(f'TEST6 {nm} shell mass ratio (mean, median over halos): ' + ', '.join(f'{a:.3f}/{b:.3f}' for a, b in zip(np.nanmean(rho, 0), np.nanmedian(rho, 0))))
