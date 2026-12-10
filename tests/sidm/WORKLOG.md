@@ -218,3 +218,17 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   cores, where q = 1 at any cap, not from the thinned low-density particles. Max P 0.135 (0.084 at
   cap 16). Cap 16 stays the default. The 256^3 cap-64 run (945390) is left running as a check at
   the larger scale.
+- Mac profile (macOS `sample`, 40 s at steps 85-90 of a 64^3 L12.5 sigma/m = 1 run, kappa 0.04,
+  cap 16, -sz 8; 271 s wall for 100 steps): of the busy samples, gravity (walk, P-P, P-C, Ewald,
+  local expansions) ~45k; SIDM ~4k: gather tree walk `collect` 2.2k, per-sink distance loop 1.1k,
+  kNN pqSearch 0.3k, sort 0.15k, stats 0.25k. Most samples are idle threads (64^3 is too small for 8
+  threads). No hot spot that a local fix would remove: the gather is a tree walk per bucket.
+  Further SIDM pass savings would cut the 256^3 overhead by at most ~12% (all SIDM passes); the
+  rest is the extra sub-steps (tree, domain decomposition, gravity). Cost work stops here for now.
+
+### 2026-12-10: Tests 3 and 4, isolated Hernquist halo with the default scheme
+- tests/sidm/halo/halo_full.pbs (abdfba7): N = 1e5, M = 1e10 Msun, a = 2 kpc, eps 50 pc, dEta 0.025,
+  kappa 0.04, dSIDMMaxGravSteps 16 (SIDM_EXTRA; leap binary still built with cap 4 default).
+  Submitted: t3cdm and t3s1 over 10 Gyr in 1000 steps, 40 outputs (945393, 945394); t4s50 over
+  1 Gyr in 100 steps as a timing / energy check (945395). Earlier 1 Gyr timings (every-sub-step,
+  kappa 0.02): CDM 850 s, sigma/m = 1 1,246 s; sigma/m = 50 not done in 7,142 s.
