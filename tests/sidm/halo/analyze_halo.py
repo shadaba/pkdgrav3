@@ -44,7 +44,7 @@ def energy(rundir):
 
 for rundir in sys.argv[1:]:
     snaps = sorted(glob.glob(os.path.join(rundir, 'snap.[0-9]*')), key=lambda s: int(s.rsplit('.', 1)[1]))
-    par = dict(l.split('=', 1) for l in open(os.path.join(rundir, 'run.par')) if '=' in l and not l.startswith('#'))
+    par = {k.strip(): v for k, v in (l.split('=', 1) for l in open(os.path.join(rundir, 'run.par')) if '=' in l and not l.startswith('#'))}
     dDelta = float(par['dDelta'].split('#')[0])
     files = [os.path.join(rundir, 'ic.std')] + snaps
     T, R, S, NN, RC_ = [], [], [], [], []
