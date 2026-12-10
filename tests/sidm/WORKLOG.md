@@ -12,7 +12,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 2 thermalisation | PASS (lambda = 0.836 Gamma vs 0.808 expected, KS p = 1.0, kurtosis 3.004, dE/E ~ 1e-10) | leap, `test2_thermal` |
 | 3 Hernquist sigma/m = 1 (1 Gyr timing run) | runs, dE/E = -6.5e-5; full 10 Gyr not yet run | leap, `halo/` |
 | 4 Hernquist sigma/m = 50 | not converged: rung 15-18, too slow (see 2026-12-09) | leap, `halo/` |
-| 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.8e-4, +19.6%; thinning, cap 16, kappa 0.04, 2026-12-10) | leap, `test5_cosmo/` |
+| 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 2.9e-4, +24.9%; d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
 
 ## History
@@ -282,3 +282,8 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - leap rebuilt with d5bfcbe7 (old binary build/pkdgrav3.d28be9f5); old-scheme t3s1b and t4s50
   cancelled (kept as *_old). Submitted: t3s1c 10 Gyr (945405), t4s50c 2 Gyr in 200 steps (945406),
   Test 5 sigma/m = 1 cap 16 kappa 0.04 with the new scheme (945407).
+- Test 5 sigma/m = 1 with d5bfcbe7 (945407 on compute-4-12; analysis 945408): wall 32.8 min = +24.9%
+  (previous scheme +19.6% on another node); P(k) k < 1: 2.85e-4 (PASS); M(<2,4,8 eps) SIDM/CDM 0.552 /
+  0.699 / 0.893 (was 0.559 / 0.727 / 0.905); max P 0.089; 3,927 sub-steps. The extra cost may be the
+  stored accelerations (12 more bytes per particle in every cache line) or node-to-node variation:
+  not separated yet. Overhead is at the limit.
