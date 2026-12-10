@@ -247,3 +247,18 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - t4s50 (945395, old binary): at 0.49 Gyr after 3 h, 389,502 SIDM sub-steps, 9.26M events, max P
   0.35 (2 sub-steps > 0.1), dE/E0 = +1.92e-3 and rising (every-sub-step kappa 0.02 run: +8.2e-4 at
   0.41 Gyr). Mac experiment to separate scattering from gravity integration: tmp.nosync/edrift.
+- Energy drift, Mac (tmp.nosync/edrift/run.sh; N = 2e4 Hernquist, sigma/m = 50, 0.3 Gyr in 30 steps,
+  -sz 8, build d28be9f5): CDM dE/E0 = -1.9e-5; kappa 0.04 +6.55e-4 (348k events, 96 s); kappa 0.01
+  +2.28e-4 (356k events, 310 s); kappa 0.04 with dEta 0.0125 +2.46e-4 (340k events, 118 s). The gain
+  shrinks with either step size at a similar number of events: a time-integration error per event.
+- Diagnosis: the scatter runs after the drift and before the closing kick (bNewKDK: the closing and
+  opening kicks are applied in the gravity pass), so each stored velocity is v(t0) + a K(t0, dt/2)
+  of its own step. Pairs on different rungs (or an inactive partner part-way through its step) are
+  scattered with velocities offset by different amounts; since the mean velocity change of a
+  particle is -(1/2) v_rel, which carries the offset difference, the error is systematic and
+  positive, ~ m a^2 (Delta t)^2 per event.
+- Fix c9ecd72a (bSIDMSyncVel, default on): candidates and scatter use v + a accFac (K(t0, tau) -
+  K(t0, dt/2)), the KDK velocity at the scatter time (tau from the exact binary step fraction, one
+  factor per rung; stores accelerations); the change is applied to the stored velocity. Test 1
+  (Python driver, no sync) bitwise identical. One Test 1 run (of 6) hit an SPH ball-of-balls assert
+  in the tree build right after a build: being re-checked with 10 more runs.
