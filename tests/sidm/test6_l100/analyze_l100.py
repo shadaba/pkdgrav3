@@ -43,7 +43,8 @@ def sidm_stats(d):
 
 def fof(x, b=0.2):
     n = len(x); ll = b / round(n ** (1 / 3))
-    tree = cKDTree(np.mod(x + 0.5, 1.0), boxsize=1.0)   # wrap: positions can sit on the box edge
+    y = np.mod(x + 0.5, 1.0); y[y >= 1.0] = 0.0   # wrap: positions can sit on the box edge
+    tree = cKDTree(y, boxsize=1.0); del y
     pairs = tree.query_pairs(ll, output_type='ndarray')
     graph = coo_matrix((np.ones(len(pairs), dtype=np.int8), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
     del pairs
