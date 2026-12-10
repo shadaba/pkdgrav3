@@ -287,3 +287,12 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   0.699 / 0.893 (was 0.559 / 0.727 / 0.905); max P 0.089; 3,927 sub-steps. The extra cost may be the
   stored accelerations (12 more bytes per particle in every cache line) or node-to-node variation:
   not separated yet. Overhead is at the limit.
+- Sync cost, Test 5 sigma/m = 1 on the same node (compute-4-12): old scheme 31:26 (+19.6%), d5bfcbe7
+  with bSIDMSyncVel = False 31:18 (+19.1%, 945409, max P 0.108), with sync 32:49 (+24.9%): the stored
+  accelerations cost ~5% of the CDM wall time.
+- Sync on/off energy drift, Mac halo (N = 2e4, sigma/m = 50, 0.3 Gyr, d5bfcbe7 placement):
+  sync on:  kappa 0.04 +7.4e-5 (seed 42), +7.9e-5 (seed 7); kappa 0.01 +2.4e-5; dEta/2 +1.8e-5.
+  sync off: kappa 0.04 -5.8e-5 (seed 42), -1.12e-4 (seed 7); kappa 0.01 -1.15e-4; dEta/2 -7.1e-5.
+  With sync the error converges with the step (x3-4 smaller at kappa/4 or dEta/2); without, it stays
+  at ~-1e-4 whatever the step. Sync stays the default (consistent and convergent); bSIDMSyncVel =
+  False is a 5% cheaper option where |dE/E| ~ 1e-4 per 0.3 Gyr at sigma/m = 50 is acceptable.
