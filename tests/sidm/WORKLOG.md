@@ -182,3 +182,12 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   sigma_1D within 2 / 8 eps: 1.18 / 1.01 (hotter, isothermal core). Per-halo M(<2 eps) ratios
   0.19-0.58 for 17 halos, 1.01, and two outliers 5.3 and 17.0 (likely the centre finder picking a
   different clump; centre offsets now printed). Mean ratios are dominated by these: use medians.
+- Kernel test, Test 5 sigma/m = 1, cap 16, kappa 0.04, nSIDMNeighbors 16 / 32 / 64 (945387, 945381,
+  945388): overhead +18.0 / +19.6 / +24.2%; P(k) k < 1: 2.6e-4 / 3.8e-4 / 4.4e-4; M(<2,4,8 eps) ratio
+  0.516/0.677/0.899, 0.559/0.727/0.905, 0.542/0.703/0.907; P(k) ratio at k = 8 / 16 / 30 h/Mpc:
+  1.010/1.027/1.050, 1.005/1.020/1.033, 0.998/1.009/1.036; events 333,669 / 323,724 / 312,917
+  (-3% per doubling: a wider kernel smooths the density peaks, lowering the rate estimate there);
+  max P 0.31 / 0.084 / 0.028.
+  The excess at k = 8-16 shrinks as the kernel widens (2.7% -> 0.9% at k = 16): at least partly
+  numerical, a resolution-scale effect of order 1-3% at sigma/m = 1. The event count depends on the
+  kernel at the 3% level. Core masses agree within ~8%. 32 neighbours stays the default.
