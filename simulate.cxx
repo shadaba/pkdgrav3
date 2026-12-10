@@ -237,6 +237,8 @@ void MSR::Simulate(double dTime, int iStartStep, bool bRestart) {
         bKickOpen = 1;
     }
     else bKickOpen = 0;
+    /* SIDM, new KDK: rates before the first gravity, so that the first rungs respect dtSIDM */
+    if (parameters.get_bDoSIDM() && parameters.get_bNewKDK()) SIDMScatter(dTime, dDelta, 0, parameters.get_bSIDMRungs(), -1.0, true, true);
     if (DoGravity()) {
         /* Compute the grids of the linear species before doing gravity */
         auto nGridLin = parameters.get_nGridLin();
@@ -290,6 +292,9 @@ void MSR::Simulate(double dTime, int iStartStep, bool bRestart) {
         uRungMax = Gravity(0, MAX_RUNG, ROOT, 0, dTime, dDelta, iStartStep, dTheta, 0, bKickOpen, bEwald, bGravStep, nPartRhoLoc, iTimeStepCrit, SPHoptions);
         MemStatus();
     }
+    /* SIDM, new KDK: the first scatter, after the opening kick (as after every gravity pass of the loop) */
+    if (parameters.get_bDoSIDM() && parameters.get_bNewKDK() && bKickOpen)
+        SIDMScatter(dTime, dDelta, 0, parameters.get_bSIDMRungs(), double(iStartStep), bKickOpen);
     if (DoGravity() && bGravStep) {
         assert(parameters.get_bNewKDK() == false); /* for now! */
         BuildTree(bEwald);

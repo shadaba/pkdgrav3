@@ -70,7 +70,7 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
 ** the gravity pass (closing and opening kicks) of the sub-step, with bSIDMSyncVel scattering every
 ** particle's velocity at the sub-step time. Python drivers: velocities as stored.
 */
-void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRungs, double dStep, bool bKickOpen) {
+void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRungs, double dStep, bool bKickOpen, bool bRateOnly) {
     const int nNeighbors = parameters.get_nSIDMNeighbors();
     if (parameters.get_bMemUnordered()) {
         print_error("ERROR: bDoSIDM requires particle ids: set bMemUnordered = False\n");
@@ -128,6 +128,10 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     if (nKNN) {
         Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
         mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
+    }
+    if (bRateOnly) { // start of a run: only the rates (fDtSIDM) for the first gravity rungs; nothing scatters
+        print("SIDM: rates of {} particles (start of run), min dtSIDM {:.3e}\n", st.nActive, st.dtMinActive);
+        return;
     }
     int nRounds = 0;
     while (st.nOpen > 0) {
