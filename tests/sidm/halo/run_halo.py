@@ -55,6 +55,8 @@ dSIDMTimestepKappa = {kappa}
 nSIDMNeighbors = 32
 iSIDMSeed = 42
 ''')
+    # extra parameter lines, e.g. SIDM_EXTRA='dSIDMMaxGravSteps = 16' (newline-separated)
+    if os.environ.get('SIDM_EXTRA'): f.write(os.environ['SIDM_EXTRA'].replace('\\n', '\n') + '\n')
 t0 = time.time()
 with open(os.path.join(outdir, 'run.log'), 'w') as log:
     rc = subprocess.call(launch + ['run.par'], cwd=outdir, stdout=log, stderr=subprocess.STDOUT)
