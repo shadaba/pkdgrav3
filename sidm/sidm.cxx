@@ -17,6 +17,17 @@
 
 using blitz::TinyVector;
 
+/* Velocity of Q at the scatter time (sidm_params.h, bSync); the stored velocity otherwise */
+static inline TinyVector<double, 3> sidmVel(const sidmParams& S, particleStore::ParticleReference& Q) {
+    TinyVector<double, 3> v = Q.velocity();
+    if (S.bSync && Q.have_acceleration()) {
+        const auto& a = Q.acceleration();
+        const double f = S.dSyncFac[Q.rung()] * Q.accFac();
+        v += f * TinyVector<double, 3>(a[0], a[1], a[2]);
+    }
+    return v;
+}
+
 /* Kernel density and 1D velocity dispersion of particle P from its neighbour list. */
 static void sidmDensitySigma(PKD pkd, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList) {
     const double ih = 2.0 / fBall; // fBall = 2h
@@ -56,7 +67,7 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
     const double dt = S.bElapsed ? S.dDelta * double(ps.fElapsed) : S.dDelta / double(uint64_t(1) << P.rung());
     const double ih = 2.0 / fBall;
     const uint64_t idP = P.order();
-    const TinyVector<double, 3> vP = P.velocity();
+    const TinyVector<double, 3> vP = sidmVel(S, P);
     double pmax = ps.fPmax;
     uint64_t best = ps.uKey;
     uint32_t nOpen = 0;
@@ -67,7 +78,7 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
         if (idQ == idP) continue;
         const double w = sidmKernelW(nnList[i].fDist2, ih);
         if (w <= 0.0) continue;
-        const TinyVector<double, 3> dv = vP - TinyVector<double, 3>(Q.velocity());
+        const TinyVector<double, 3> dv = vP - sidmVel(S, Q);
         const double v = sqrt(dot(dv, dv)) * S.dVelFac;
         const double prob = 0.5 * Q.mass() * sidmSigma(S, v) * v * w * S.dRhoFac * dt;
         if (prob > pmax) pmax = prob;
@@ -225,7 +236,9 @@ void sidmScatter(particleStore::ParticleReference& P, float fBall, int nSmooth, 
         if (qs.uKey != k) return; // Q has a smaller open key: wait for a later round
         /* Elastic, isotropic scattering in the centre-of-mass frame (double precision). */
         const double mi = P.mass(), mj = Q.mass(), M = mi + mj;
-        const TinyVector<double, 3> vi = P.velocity(), vj = Q.velocity();
+        /* Scatter the synchronised velocities and apply the change to the stored ones */
+        const TinyVector<double, 3> vi = sidmVel(S, P), vj = sidmVel(S, Q);
+        const TinyVector<double, 3> si = vi - TinyVector<double, 3>(P.velocity()), sj = vj - TinyVector<double, 3>(Q.velocity());
         const TinyVector<double, 3> vcm = (mi * vi + mj * vj) / M;
         const TinyVector<double, 3> dv = vi - vj;
         const double vrel = sqrt(dot(dv, dv));
@@ -233,8 +246,8 @@ void sidmScatter(particleStore::ParticleReference& P, float fBall, int nSmooth, 
         const double phi = 2.0 * M_PI * sidmUniform(sidmHash(S.uSeed, S.uStep, idP, idQ, SIDM_STREAM_PHI));
         const double sth = sqrt(std::max(0.0, 1.0 - cth * cth));
         const TinyVector<double, 3> e(sth * cos(phi), sth * sin(phi), cth);
-        P.velocity() = vcm + (mj / M) * vrel * e;
-        Q.velocity() = vcm - (mi / M) * vrel * e;
+        P.velocity() = vcm + (mj / M) * vrel * e - si;
+        Q.velocity() = vcm - (mi / M) * vrel * e - sj;
         ++ps.nScatter;
         ++qs.nScatter;
         ps.uLastKey = k;

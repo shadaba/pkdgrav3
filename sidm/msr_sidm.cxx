@@ -29,6 +29,8 @@
 ** the stored velocities directly (the factor a cancels).
 */
 static int bSIDMElapsed = 0; // set by SIDMScatter for the smooth passes of its sub-step
+static int bSIDMSync = 0;    // velocity synchronisation table below is valid (SIDMScatter)
+static double dSIDMSyncFac[sidmParams::nSyncRungs];
 
 void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     sidmParams& s = smf->sidm;
@@ -51,6 +53,8 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     s.dKappa = parameters.get_dSIDMTimestepKappa();
     s.nNeighbors = parameters.get_nSIDMNeighbors();
     s.bElapsed = bSIDMElapsed;
+    s.bSync = bSIDMSync;
+    for (int r = 0; r < sidmParams::nSyncRungs; ++r) s.dSyncFac[r] = bSIDMSync ? dSIDMSyncFac[r] : 0.0;
     s.uSeed = uint64_t(parameters.get_iSIDMSeed());
     uint64_t bits;
     static_assert(sizeof(bits) == sizeof(dTime));
@@ -65,7 +69,7 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
 ** drivers) every active particle scatters over its gravity step dDelta / 2^rung. Call with a built tree, after the drift and
 ** before the closing kick (so the velocities are the mid-step velocities of the KDK scheme).
 */
-void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRungs) {
+void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRungs, double dStep) {
     const int nNeighbors = parameters.get_nSIDMNeighbors();
     if (parameters.get_bMemUnordered()) {
         print_error("ERROR: bDoSIDM requires particle ids: set bMemUnordered = False\n");
@@ -82,6 +86,26 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     */
     static uint64_t nScatterPrev = 0;
     bSIDMElapsed = bSIDMRungs;
+    /*
+    ** Velocity synchronisation (main loop, dStep >= 0): dStep counts top-level steps, so its fraction s is
+    ** an exact binary fraction. A particle on rung r is the fraction u = frac(s 2^r) through its step
+    ** (u = 0: at its end, i.e. active), tau = (u ? u : 1) dt_r after its opening kick at t0 = dTime - tau.
+    */
+    bSIDMSync = dStep >= 0.0 && parameters.get_bSIDMSyncVel();
+    if (bSIDMSync) {
+        const double s = dStep - std::floor(dStep);
+        const int nRungs = std::min(sidmParams::nSyncRungs, int(parameters.get_iMaxRung()) + 1);
+        for (int r = 0; r < sidmParams::nSyncRungs; ++r) {
+            dSIDMSyncFac[r] = 0.0;
+            if (r >= nRungs) continue;
+            const double dt = std::ldexp(dDelta, -r);
+            const double x = std::ldexp(s, r);
+            const double u = x - std::floor(x);
+            const double tau = (u > 0.0 ? u : 1.0) * dt;
+            const double t0 = dTime - tau;
+            dSIDMSyncFac[r] = Comove() ? csmComoveKickFac(csm, t0, tau) - csmComoveKickFac(csm, t0, 0.5 * dt) : tau - 0.5 * dt;
+        }
+    }
     ServiceSIDMStats::input in;
     in.dDelta = dDelta;
     in.dMaxGravSteps = parameters.get_dSIDMMaxGravSteps();

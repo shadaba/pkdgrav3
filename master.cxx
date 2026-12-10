@@ -390,6 +390,7 @@ uint64_t MSR::getMemoryModel() {
     if (parameters.get_bMemUnordered() && parameters.get_bNewKDK()) mMemoryModel |= PKD_MODEL_UNORDERED;
     if (parameters.get_bMemParticleID()) mMemoryModel |= PKD_MODEL_PARTICLE_ID;
     if (parameters.get_bMemAcceleration() || parameters.get_bDoAccOutput()) mMemoryModel |= PKD_MODEL_ACCELERATION;
+    if (parameters.get_bDoSIDM() && parameters.get_bSIDMSyncVel()) mMemoryModel |= PKD_MODEL_ACCELERATION; // SIDM velocity sync
     if (parameters.get_bMemVelocity()) mMemoryModel |= PKD_MODEL_VELOCITY;
     if (parameters.get_bMemPotential() || parameters.get_bDoPotOutput()) mMemoryModel |= PKD_MODEL_POTENTIAL;
     if (parameters.get_bFindHopGroups()) mMemoryModel |= PKD_MODEL_GROUPS | PKD_MODEL_DENSITY | PKD_MODEL_BALL;
@@ -3035,7 +3036,7 @@ int MSR::NewTopStepKDK(double& dTime,                                           
         BuildTree(bEwald);
     }
     /* SIDM: scatter the active particles with their mid-step velocities, before the closing kick */
-    if (parameters.get_bDoSIDM()) SIDMScatter(dTime, dDelta, uRung, parameters.get_bSIDMRungs());
+    if (parameters.get_bDoSIDM()) SIDMScatter(dTime, dDelta, uRung, parameters.get_bSIDMRungs(), *pdStep);
 
     if (!uRung) {
         bKickOpen = !CheckForOutput(iStep, nSteps, dTime, pbDoCheckpoint, pbDoOutput);

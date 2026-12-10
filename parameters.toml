@@ -2224,6 +2224,11 @@ flag="sidmrungs"
 default=true
 help="per-particle SIDM steps by random thinning: evaluate a particle at a gravity step with probability q = dtGrav / min(dtSIDM, dSIDMMaxGravSteps dtGrav), over dtGrav / q"
 
+["Self-Interacting Dark Matter".bSIDMSyncVel]
+flag="sidmsyncvel"
+default=true
+help="scatter synchronised velocities: v + a K(t0, tau) - a K(t0, dt/2), the KDK velocity of each particle at the scatter time (stores accelerations)"
+
 ["Self-Interacting Dark Matter".dSIDMMaxGravSteps]
 flag="sidmmaxgrav"
 default=16.0
