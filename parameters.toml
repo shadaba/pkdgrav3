@@ -2211,8 +2211,8 @@ help="number of neighbours that set the SIDM kernel size"
 
 ["Self-Interacting Dark Matter".dSIDMTimestepKappa]
 flag="sidmkappa"
-default=0.02
-help="SIDM time step safety factor kappa"
+default=0.04
+help="SIDM time step safety factor kappa: dtSIDM = kappa / (rho sigma/m v); 0.04 keeps the pair probabilities below 0.1 in tests/sidm Test 5"
 
 ["Self-Interacting Dark Matter".iSIDMSeed]
 flag="sidmseed"
@@ -2226,5 +2226,5 @@ help="per-particle SIDM steps by random thinning: evaluate a particle at a gravi
 
 ["Self-Interacting Dark Matter".dSIDMMaxGravSteps]
 flag="sidmmaxgrav"
-default=4.0
+default=16.0
 help="with bSIDMRungs, an SIDM step spans at most this many of its current gravity steps"

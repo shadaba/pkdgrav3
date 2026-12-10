@@ -12,7 +12,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 2 thermalisation | PASS (lambda = 0.836 Gamma vs 0.808 expected, KS p = 1.0, kurtosis 3.004, dE/E ~ 1e-10) | leap, `test2_thermal` |
 | 3 Hernquist sigma/m = 1 (1 Gyr timing run) | runs, dE/E = -6.5e-5; full 10 Gyr not yet run | leap, `halo/` |
 | 4 Hernquist sigma/m = 50 | not converged: rung 15-18, too slow (see 2026-12-09) | leap, `halo/` |
-| 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: P(k) PASS; overhead under rework (see 2026-12-09) | leap, `test5_cosmo/` |
+| 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.8e-4, +19.6%; thinning, cap 16, kappa 0.04, 2026-12-10) | leap, `test5_cosmo/` |
 
 ## History
 
@@ -143,8 +143,17 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   the late densest-core evolution is chaotic. Halo seed test (4 seeds): 140,223 / 140,444 / 141,908 /
   138,452 (mean 140,257, -0.9% vs every-sub-step): unbiased, but wall 255 s vs 258 s. No gain shown:
   REVERTED (not committed).
-- leap Test 5 sigma/m = 1, cap 16, kappa 0.04 (945381, 2967a4e3 binary): wall 31.4 min = +19.5%
-  over CDM 26.3 min; 3,926 sub-steps; max P 0.084. (Full analysis pending.)
+- leap Test 5 sigma/m = 1, cap 16, kappa 0.04 (945381, 2967a4e3 binary): wall 31.4 min = +19.6%
+  over CDM 26.3 min (PASS); P(k) 3.8e-4 (PASS); M(<2,4,8 eps) ratio 0.559 / 0.727 / 0.905
+  (every-sub-step kappa 0.02: 0.556 / 0.726 / 0.920); events 323,724 (every-sub-step 332,013, -2.5%,
+  ~1.3x the run-to-run scatter); max P 0.084, none > 0.1; 3,926 sub-steps (CDM 4,548); SIDM passes
+  230 s (gather 182 s), gravity 1,325 s, tree 81 s.
+- leap Test 5 sigma/m = 10, cap 16, kappa 0.02, fixes (945379): wall 165.6 min (+530%; every-sub-step
+  154 min, cap 4 without fixes 211 min); 95,521 sub-steps (sub-steps per 10 steps 8.2k ... 29.9k);
+  max P 0.20 (10 sub-steps > 0.1); events 3,790,236 (every-sub-step 4,074,930, -7%); P(k) 3.5e-3
+  (PASS); M(<2,4,8 eps) ratio 0.956 / 1.005 / 1.139 (every-sub-step 1.39 / 1.22 / 1.21; cap 4
+  without fixes 1.11 / 1.11 / 1.20). The dense sigma/m = 10 centres differ between runs: sensitive,
+  not a stable result. Tree build 1,814 s and SIDM passes 1,288 s are the costs (dual tree would help).
 
 ### 2026-12-10: Test 6, L = 100 Mpc/h, 256^3, sigma/m = 1 (first look)
 - Setup: tests/sidm/test6_l100 (l100.par = phase0/cdm128.par with L 100, 256^3, eps 7.8 kpc/h
@@ -164,3 +173,5 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   0.981 / 1.030 / 1.176 / 1.344, thinning 0.981 / 1.030 / 1.183 / 1.359. A deficit at halo scales
   (cores) and an excess near the resolution limit, matching the denser sigma/m = 10 halo centres.
   Open: physical (core collapse of small halos) or numerical (SIDM at the resolution limit)?
+- Defaults changed: dSIDMTimestepKappa 0.02 -> 0.04, dSIDMMaxGravSteps 4 -> 16 (bSIDMRungs stays on).
+  Test 1 bitwise identical. tests/sidm/halo/run_halo.py still passes kappa explicitly (0.02 default).
