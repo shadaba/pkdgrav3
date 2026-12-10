@@ -234,3 +234,16 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   Submitted: t3cdm and t3s1 over 10 Gyr in 1000 steps, 40 outputs (945393, 945394); t4s50 over
   1 Gyr in 100 steps as a timing / energy check (945395). Earlier 1 Gyr timings (every-sub-step,
   kappa 0.02): CDM 850 s, sigma/m = 1 1,246 s; sigma/m = 50 not done in 7,142 s.
+- t3cdm (945393): 10 Gyr done, dE/E0 = -2.63e-4. t3s1 (945394): crashed at 6.88 Gyr (8,320 s wall,
+  104,168 SIDM sub-steps, 1,085,256 events, max P 0.035, dE/E0 = -8.1e-4 at the crash): SIGSEGV at
+  0x8 on rank 3. Stack (addr2line with the PIE base fitted so the thread-entry frame is
+  mdlClass::WorkerThread): MessageFlushToCore <- combine_all_incoming <- waitQueue <- GetReply <-
+  pstReSmooth <- Handler. Cause: after MessageCacheFlushLocal queues the last flushes on each core,
+  waitQueue only combines while its own queue is empty, so a core whose barrier reply had already
+  arrived left FlushCache with flushes queued; they were combined after c->close() reset the
+  cache_helper. Fix d28be9f5: combine_all_incoming() after the last barrier in FlushCache. Test 1
+  bitwise identical. leap rebuilt (old binary kept as build/pkdgrav3.2967a4e3; the new build also
+  carries the kappa 0.04 / cap 16 defaults). t3s1 rerun as t3s1b (945403).
+- t4s50 (945395, old binary): at 0.49 Gyr after 3 h, 389,502 SIDM sub-steps, 9.26M events, max P
+  0.35 (2 sub-steps > 0.1), dE/E0 = +1.92e-3 and rising (every-sub-step kappa 0.02 run: +8.2e-4 at
+  0.41 Gyr). Mac experiment to separate scattering from gravity integration: tmp.nosync/edrift.
