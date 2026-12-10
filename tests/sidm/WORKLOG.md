@@ -296,3 +296,9 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   With sync the error converges with the step (x3-4 smaller at kappa/4 or dEta/2); without, it stays
   at ~-1e-4 whatever the step. Sync stays the default (consistent and convergent); bSIDMSyncVel =
   False is a 5% cheaper option where |dE/E| ~ 1e-4 per 0.3 Gyr at sigma/m = 50 is acceptable.
+- Start of run (b3775730): t4s50c (d5bfcbe7) had max P 0.24 and 0.33 in its first two SIDM sub-steps
+  only (530 events; none > 0.1 in the next 73,696): the first rungs were set before any fDtSIDM was
+  known, and the first step had no scatter. Now a rate-only SIDM pass runs before the first gravity
+  (new KDK) and a full SIDM step after its opening kick. Mac halo (N = 2e4, sigma/m = 50, kappa
+  0.04): max P over the run 0.094 -> 0.026, dE/E0 +7.2e-5. Test 1 bitwise identical. leap rebuilt
+  (old: build/pkdgrav3.d5bfcbe7); t3s1c / t4s50c keep running on d5bfcbe7.
