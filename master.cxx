@@ -3035,8 +3035,6 @@ int MSR::NewTopStepKDK(double& dTime,                                           
 
         BuildTree(bEwald);
     }
-    /* SIDM: scatter the active particles with their mid-step velocities, before the closing kick */
-    if (parameters.get_bDoSIDM()) SIDMScatter(dTime, dDelta, uRung, parameters.get_bSIDMRungs(), *pdStep);
 
     if (!uRung) {
         bKickOpen = !CheckForOutput(iStep, nSteps, dTime, pbDoCheckpoint, pbDoOutput);
@@ -3171,6 +3169,8 @@ int MSR::NewTopStepKDK(double& dTime,                                           
         *puRungMax =
             Gravity(uRung, MaxRung(), ROOT, uRoot2, dTime, dDelta, *pdStep, dTheta, 1, bKickOpen, bEwald, bGravStep, nPartRhoLoc, iTimeStepCrit, SPHoptions);
     }
+    /* SIDM: after the closing (and opening) kick of the active particles; the tree is still valid */
+    if (parameters.get_bDoSIDM()) SIDMScatter(dTime, dDelta, uRung, parameters.get_bSIDMRungs(), *pdStep, bKickOpen);
 
     if (DoStellarFeedback() /* or STELLAR_EVOLUTION */) {
         ActiveRung(uRung, 0);

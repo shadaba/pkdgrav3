@@ -66,10 +66,11 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
 ** One SIDM sub-step. bSIDMRungs (main time-stepping loop): at the end of each of its gravity steps a
 ** particle is evaluated with probability q = min(1, dtGrav / min(fDtSIDM, dSIDMMaxGravSteps dtGrav)),
 ** over dt = dtGrav / q (unbiased random thinning; see sidm/sidmstats.cxx). Otherwise (Python
-** drivers) every active particle scatters over its gravity step dDelta / 2^rung. Call with a built tree, after the drift and
-** before the closing kick (so the velocities are the mid-step velocities of the KDK scheme).
+** drivers) every active particle scatters over its gravity step dDelta / 2^rung. Call with a built tree. Main loop: after
+** the gravity pass (closing and opening kicks) of the sub-step, with bSIDMSyncVel scattering every
+** particle's velocity at the sub-step time. Python drivers: velocities as stored.
 */
-void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRungs, double dStep) {
+void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRungs, double dStep, bool bKickOpen) {
     const int nNeighbors = parameters.get_nSIDMNeighbors();
     if (parameters.get_bMemUnordered()) {
         print_error("ERROR: bDoSIDM requires particle ids: set bMemUnordered = False\n");
@@ -87,9 +88,12 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     static uint64_t nScatterPrev = 0;
     bSIDMElapsed = bSIDMRungs;
     /*
-    ** Velocity synchronisation (main loop, dStep >= 0): dStep counts top-level steps, so its fraction s is
-    ** an exact binary fraction. A particle on rung r is the fraction u = frac(s 2^r) through its step
-    ** (u = 0: at its end, i.e. active), tau = (u ? u : 1) dt_r after its opening kick at t0 = dTime - tau.
+    ** Velocity synchronisation (main loop, dStep >= 0). Called after the gravity pass of the sub-step, so a
+    ** particle that was just kicked (rung >= uRung) stores v(t) + a(t) K(t, dt/2) with the acceleration
+    ** just computed, or v(t) if the opening kick was deferred (bKickOpen false, output steps). dStep counts
+    ** top-level steps, so its fraction s is an exact binary fraction: a particle on rung r is the fraction
+    ** u = frac(s 2^r) through its step (u = 0: just kicked), tau = u dt_r after its opening kick at
+    ** t0 = dTime - tau, and its velocity at dTime is v + a (K(t0, tau) - K(t0, dt_r/2)).
     */
     bSIDMSync = dStep >= 0.0 && parameters.get_bSIDMSyncVel();
     if (bSIDMSync) {
@@ -101,7 +105,8 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
             const double dt = std::ldexp(dDelta, -r);
             const double x = std::ldexp(s, r);
             const double u = x - std::floor(x);
-            const double tau = (u > 0.0 ? u : 1.0) * dt;
+            if (u == 0.0 && !bKickOpen) continue; // synchronised already
+            const double tau = u * dt;
             const double t0 = dTime - tau;
             dSIDMSyncFac[r] = Comove() ? csmComoveKickFac(csm, t0, tau) - csmComoveKickFac(csm, t0, 0.5 * dt) : tau - 0.5 * dt;
         }
