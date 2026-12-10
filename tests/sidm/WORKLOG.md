@@ -156,3 +156,11 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   Sub-steps per 10 steps: 690-1,580 vs CDM 160-810. The extra sub-steps forced by the dtSIDM rung
   limiter dominate: particles are 64x heavier than in Test 5 and the halos hotter, so dtSIDM is
   short relative to the dynamical time. Rerun with kappa 0.04 submitted (945383).
+- 256^3 kappa 0.02 P(k) SIDM/CDM: max |r - 1| for k < 1 h/Mpc 1.3e-3 at z = 0 (PASS), < 1e-4 before
+  step 40. Ratio at k = 0.1 / 0.5 / 1 / 2 / 4 / 7 h/Mpc (Nyquist 8): 0.9999 / 0.9992 / 0.9988 /
+  1.0037 / 1.0186 / 1.0255. Excess power towards Nyquist.
+- Same pattern in all Test 5 runs at z = 0, every-sub-step and thinning alike (ratio at k = 4 / 8 /
+  16 / 30 h/Mpc, Nyquist 32): sigma/m = 1: 0.997 / 1.002 / 1.021 / 1.058; sigma/m = 10 every-sub-step:
+  0.981 / 1.030 / 1.176 / 1.344, thinning 0.981 / 1.030 / 1.183 / 1.359. A deficit at halo scales
+  (cores) and an excess near the resolution limit, matching the denser sigma/m = 10 halo centres.
+  Open: physical (core collapse of small halos) or numerical (SIDM at the resolution limit)?
