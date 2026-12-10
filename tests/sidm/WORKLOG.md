@@ -302,3 +302,10 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   (new KDK) and a full SIDM step after its opening kick. Mac halo (N = 2e4, sigma/m = 50, kappa
   0.04): max P over the run 0.094 -> 0.026, dE/E0 +7.2e-5. Test 1 bitwise identical. leap rebuilt
   (old: build/pkdgrav3.d5bfcbe7); t3s1c / t4s50c keep running on d5bfcbe7.
+
+### 2026-12-10: sigma/m = 1 halo still collapses with the new scheme
+- t3s1c (945405, d5bfcbe7, N = 1e5, kappa 0.04) at 7.3 Gyr. rho_c(<0.2 kpc) [1e10 Msun/kpc^3], from analyze_halo.py on the snapshots (PBS job 945418): 0.248 (0) -> 0.112 (0.75 Gyr, core) -> 0.127 (2) -> 0.199 (4) -> 0.315 (5) -> 0.540 (6) -> 1.114 (6.75) -> 1.530 (7.25 Gyr). Old scheme: 0.291 (5), 0.941 (6.75). So the collapse is not from the energy error; the two schemes agree.
+- Energy (snap.log col 3, (E - E0)/E0): drifts slowly to 1.5e-4 at 6.0 Gyr, then changes fast as the core collapses: +2.1e-4 (6.5), -4.9e-4 (7.24), -6.7e-4 (7.3 Gyr; about -3e-5 per 0.01 Gyr). 839 particles at rung >= 13 (deepest 14). Max P over the run 0.039 (479,894 SIDM sub-steps), 6.2e6 events. So the Test 3 criterion |dE/E0| < 5e-4 now fails, during the collapse.
+- Expected collapse time, from t_c = (150/C) / (sigma rho_s r_s sqrt(4 pi G rho_s)) with C = 0.75: the Hernquist halo matched to NFW (r_s = a/2, same inner rho r) has sigma rho_s r_s = 0.083 and 1/sqrt(4 pi G rho_s) = 6.6 Myr, so t_c ~ 16 Gyr (23 Gyr with rho_s = M/(2 pi a^3), r_s = a). The run collapses ~2-3x earlier. Units checked: dSigmaCode = sigma * gMass / cmLength^2 = 2.09 for 1 cm^2/g in kpc^2 / 1e10 Msun.
+- No published SWIFT/GIZMO run uses this exact halo (web search; closest: Fischer/Palubski-style comparisons, 2402.12452, which find that collapse is sensitive to softening and time step). So Test 3 criterion 4 has no direct benchmark.
+- Resolution study at sigma/m = 10 (collapse expected ~10x sooner), 2 Gyr, 200 steps, 40 outputs, halo_conv.pbs (df1c96b4): s10_ref (N 1e5, eps 50 pc), s10_n25k (N 2.5e4), s10_n4e5 (N 4e5), s10_e25 (eps 25 pc), s10_eta (dEta 0.0125, to be submitted when a slot frees).
