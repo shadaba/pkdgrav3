@@ -1020,6 +1020,11 @@ void mdlClass::FlushCache(int cid) {
         enqueueAndWait(mdlMessageCacheFlushLocal());
     }
     ThreadBarrier();
+    // MessageCacheFlushLocal queued the last flushes for every core before the barrier was released,
+    // but waitQueue only combines while its own queue is empty: a core whose barrier reply was already
+    // there can leave with flushes still queued, which would then be combined after the cache is
+    // closed (SIGSEGV at 0x8 on the reset cache_helper). Combine them now.
+    combine_all_incoming();
     TimeAddSynchronizing();
 }
 
