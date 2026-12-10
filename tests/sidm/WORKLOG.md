@@ -262,3 +262,23 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   factor per rung; stores accelerations); the change is applied to the stored velocity. Test 1
   (Python driver, no sync) bitwise identical. One Test 1 run (of 6) hit an SPH ball-of-balls assert
   in the tree build right after a build: being re-checked with 10 more runs.
+- Sync with c9ecd72a (scatter before the closing kick, synchronised with the old acceleration): same
+  halo, dE/E0 = -1.32e-3 (kappa 0.04), -1.65e-4 (kappa 0.01), -7.99e-4 (dEta/2): over-corrected.
+  Scaling the correction by s (temporary env variable, not committed): s = -1 / 0 / 0.33 / 0.5 / 1 ->
+  +2.75e-3 / +6.6e-4 / +1.2e-5 / -2.9e-4 / -1.32e-3, linear in s, so another error term enters: for
+  the particles at the end of their step the leapfrog velocity is set by the NEW acceleration of the
+  closing kick, not by the one stored.
+- Fix d5bfcbe7: SIDMScatter moved to right after the gravity pass of the sub-step (tree still valid),
+  where the just-kicked particles store v(t) + a(t) K(t, dt/2) with the new acceleration (v(t) when
+  the opening kick is deferred at output steps). Same halo: kappa 0.04 +7.4e-5, kappa 0.01 +2.4e-5,
+  dEta/2 +1.8e-5 (CDM -1.9e-5); with bSIDMSyncVel = False at the new placement: -5.8e-5. The
+  placement is most of the fix; sync stays on (consistent velocities). Test 1 bitwise identical.
+- Test 3 analysis of the old-scheme runs (945404, analyze_halo.py, rho_c = mass within 0.2 kpc / volume,
+  1e10 Msun/kpc^3): CDM 0.248 -> 0.165 over 10 Gyr (two-body relaxation of the cusp, N = 1e5).
+  sigma/m = 1 (to the crash): 0.248 -> 0.108 at 0.75 Gyr (core), then rising: 0.118 (2 Gyr), 0.150
+  (3), 0.204 (4), 0.291 (5), 0.496 (6), 0.941 (6.75): collapsing well before 10 Gyr, against the
+  plan's expectation of a stable core (rough estimate of the collapse time for this halo: tens of
+  Gyr). Old-scheme energy at sigma/m = 1: -8.1e-4 at 6.9 Gyr (CDM -2.6e-4 at 10 Gyr).
+- leap rebuilt with d5bfcbe7 (old binary build/pkdgrav3.d28be9f5); old-scheme t3s1b and t4s50
+  cancelled (kept as *_old). Submitted: t3s1c 10 Gyr (945405), t4s50c 2 Gyr in 200 steps (945406),
+  Test 5 sigma/m = 1 cap 16 kappa 0.04 with the new scheme (945407).
