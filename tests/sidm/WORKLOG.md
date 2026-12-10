@@ -143,3 +143,16 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   the late densest-core evolution is chaotic. Halo seed test (4 seeds): 140,223 / 140,444 / 141,908 /
   138,452 (mean 140,257, -0.9% vs every-sub-step): unbiased, but wall 255 s vs 258 s. No gain shown:
   REVERTED (not committed).
+- leap Test 5 sigma/m = 1, cap 16, kappa 0.04 (945381, 2967a4e3 binary): wall 31.4 min = +19.5%
+  over CDM 26.3 min; 3,926 sub-steps; max P 0.084. (Full analysis pending.)
+
+### 2026-12-10: Test 6, L = 100 Mpc/h, 256^3, sigma/m = 1 (first look)
+- Setup: tests/sidm/test6_l100 (l100.par = phase0/cdm128.par with L 100, 256^3, eps 7.8 kpc/h
+  comoving, P(k) every 10 steps); one leap node, 4 ranks x 7 threads.
+- CDM: 87.9 min, 3,295 sub-steps. SIDM cap 16, kappa 0.02 (945380, 2967a4e3): 146.5 min = +67%;
+  9,541 sub-steps; max P 0.131 (2 sub-steps > 0.1); events 1,792,779.
+- Cost (.timing columns and run.log wallclocks summed): gravity 4,782 vs 4,556 s, tree 1,617 vs
+  375 s, domain decomposition 196 vs 101 s, drift 161 vs 30 s; SIDM passes 1,155 s (gather 735).
+  Sub-steps per 10 steps: 690-1,580 vs CDM 160-810. The extra sub-steps forced by the dtSIDM rung
+  limiter dominate: particles are 64x heavier than in Test 5 and the halos hotter, so dtSIDM is
+  short relative to the dynamical time. Rerun with kappa 0.04 submitted (945383).
