@@ -13,6 +13,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 3 Hernquist sigma/m = 1 (1 Gyr timing run) | runs, dE/E = -6.5e-5; full 10 Gyr not yet run | leap, `halo/` |
 | 4 Hernquist sigma/m = 50 | not converged: rung 15-18, too slow (see 2026-12-09) | leap, `halo/` |
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.8e-4, +19.6%; thinning, cap 16, kappa 0.04, 2026-12-10) | leap, `test5_cosmo/` |
+| 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
 
 ## History
 
@@ -191,3 +192,20 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   The excess at k = 8-16 shrinks as the kernel widens (2.7% -> 0.9% at k = 16): at least partly
   numerical, a resolution-scale effect of order 1-3% at sigma/m = 1. The event count depends on the
   kernel at the 3% level. Core masses agree within ~8%. 32 neighbours stays the default.
+- 256^3 kappa 0.04 (945383, same binary 2967a4e3, RUN=s1m16k4): 115.7 min = +31.7% (vs +67% at
+  kappa 0.02); 4,069 SIDM sub-steps (vs 9,541); max P 0.163 (2 sub-steps > 0.1); events 1,706,277
+  (-4.8% vs kappa 0.02). Analysis (945389, 19.0 min, 15 GB): P(k) max |r - 1| k < 1 at z = 0 1.37e-3
+  (PASS); ratio at k = 0.1 / 0.5 / 1 / 2 / 4 / 7: 1.0000 / 0.9991 / 0.9987 / 1.0028 / 1.0153 / 1.0167
+  (slightly less high-k excess than kappa 0.02). FoF multiplicity Poisson-consistent. Shell median
+  mass ratio 0.33 / 0.37 / 0.56 / 0.90 / 1.12 / 1.07 / 1.01; sigma_1D within 2 / 8 eps 1.18 / 1.01:
+  same as kappa 0.02 within halo-to-halo scatter.
+- Outlier halos: SIDM-CDM centre offsets (kpc/h) are 5-62 for 16 of 20 halos but 171 and 319 for
+  halos 3 and 5 in BOTH kappa runs (also 88-109 for halo 8). These are the M(<2 eps) ratio outliers
+  (5.1-5.3 and 17-18.5): the CDM and SIDM centre finders sit on different clumps of a merging
+  system, not a SIDM effect. Excluding them, M(<2 eps) ratio 0.11-0.58.
+- Overhead at 256^3 L100 (+32%) is larger than at 128^3 L12.5 (+20%): particles are 64x heavier and
+  halos hotter, so dtSIDM is shorter relative to the dynamical time and the dtSIDM rung limiter
+  still adds sub-steps (4,069 vs CDM 3,295). The 4.8% event deficit vs kappa 0.02 is larger than
+  the halo seed-test bias (-1%); since thinning is unbiased, it is likely the coarser integration of
+  the cores (fewer forced sub-steps), within the 3% kernel systematic order. Next lever: drop the
+  rung limiter entirely and rely on thinning + neighbour hint (cap at dSIDMMaxGravSteps).
