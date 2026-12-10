@@ -209,3 +209,12 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   the halo seed-test bias (-1%); since thinning is unbiased, it is likely the coarser integration of
   the cores (fewer forced sub-steps), within the 3% kernel systematic order. Next lever: drop the
   rung limiter entirely and rely on thinning + neighbour hint (cap at dSIDMMaxGravSteps).
+- Where the SIDM pass time goes (run.log "Smooth/ReSmooth Calculated" wallclocks, attributed by pass
+  order within each sub-step): kappa 0.04, cap 16: 128^3 gather 182 s (3,926 passes, 46 ms each), kNN
+  20 s, rounds (scatter + repropose) 28 s; 256^3 gather 518 s (127 ms each), kNN 76 s, rounds 216 s.
+  Rounds per sub-step with events: mostly 1-2 (256^3: 1,045 x 1, 1,470 x 2, 203 x 3, 6 x 4).
+- Cap 64 (945391, 128^3, kappa 0.04): 31.8 min vs 31.4 min at cap 16 (no gain); active particles
+  summed over sub-steps 44.6M vs 93.6M, but gather 189 vs 182 s: the gather cost comes from the dense
+  cores, where q = 1 at any cap, not from the thinned low-density particles. Max P 0.135 (0.084 at
+  cap 16). Cap 16 stays the default. The 256^3 cap-64 run (945390) is left running as a check at
+  the larger scale.
