@@ -15,9 +15,9 @@ echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD
 export PKD_LAUNCH="mpirun --bind-to none -np 4 $PKDGRAV3 -sz 7"
 export SIDM_EXTRA='dSIDMMaxGravSteps = 16'
 case $RUN in
-  t3cdm) S=0 ;;
-  t3s1)  S=1 ;;
-  t4s50) S=50 ;;
+  t3cdm*) S=0 ;;
+  t3s1*)  S=1 ;;
+  t4s50*) S=50 ;;
 esac
 /usr/bin/time -v python $H/run_halo.py $RUN $S 1e5 $T $NSTEPS $NOUT 0.04 2> $RUN.time
 grep -E "Elapsed|Maximum resident" $RUN.time
