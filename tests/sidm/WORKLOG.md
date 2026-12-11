@@ -309,3 +309,10 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - Expected collapse time, from t_c = (150/C) / (sigma rho_s r_s sqrt(4 pi G rho_s)) with C = 0.75: the Hernquist halo matched to NFW (r_s = a/2, same inner rho r) has sigma rho_s r_s = 0.083 and 1/sqrt(4 pi G rho_s) = 6.6 Myr, so t_c ~ 16 Gyr (23 Gyr with rho_s = M/(2 pi a^3), r_s = a). The run collapses ~2-3x earlier. Units checked: dSigmaCode = sigma * gMass / cmLength^2 = 2.09 for 1 cm^2/g in kpc^2 / 1e10 Msun.
 - No published SWIFT/GIZMO run uses this exact halo (web search; closest: Fischer/Palubski-style comparisons, 2402.12452, which find that collapse is sensitive to softening and time step). So Test 3 criterion 4 has no direct benchmark.
 - Resolution study at sigma/m = 10 (collapse expected ~10x sooner), 2 Gyr, 200 steps, 40 outputs, halo_conv.pbs (df1c96b4): s10_ref (N 1e5, eps 50 pc), s10_n25k (N 2.5e4), s10_n4e5 (N 4e5), s10_e25 (eps 25 pc), s10_eta (dEta 0.0125, to be submitted when a slot frees).
+- 2026-12-11. t3s1c stopped at 7.49 Gyr (0.19 Gyr in 4.5 h in deep collapse: 10 Gyr would need ~59 h > 48 h walltime). s10_ref and s10_n25k stopped at 1.06 Gyr, after collapse.
+  rho_c(<0.2 kpc) [1e10 Msun/kpc^3], analyze_halo.py (PBS 945585), sigma/m = 10:
+  s10_ref  (N 1e5):   0.248 (0) 0.105 (0.20) 0.244 (0.50) 0.402 (0.65) 0.562 (0.75) 0.914 (0.85) 1.18 (0.90) 1.49 (0.95) 1.65 (1.05 Gyr)
+  s10_n25k (N 2.5e4): 0.220 (0) 0.114 (0.15) 0.225 (0.50) 0.451 (0.65) 0.695 (0.75) 0.985 (0.85) 1.32 (0.90) 1.61 (0.95) 1.66 (1.05 Gyr)
+  N 2.5e4 collapses ~0.02-0.03 Gyr (3%) before N 1e5: weak N dependence. sigma/m = 1 reaches the same rho_c at ~7x the time (0.31 at 5 Gyr vs 0.244 at 0.5 Gyr; 1.11 at 6.75 vs 0.914 at 0.85), i.e. faster than 1/sigma scaling at sigma/m = 1.
+  rho_c(<0.2 kpc) saturates near 1.6 (r_c = 4 eps): Test 4's "> 2 orders of magnitude" needs a smaller r_c and softening.
+  Rung tails (log, latest table): s10_n4e5 at 0.95 Gyr has 0.36% of particles on rung >= 13 (deepest 15), vs 3.9% for s10_ref at 1.06 Gyr. s10_eta (945586) queued. Waiting for n4e5 and e25 to pass 1.05 Gyr.
