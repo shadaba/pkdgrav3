@@ -316,3 +316,14 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   N 2.5e4 collapses ~0.02-0.03 Gyr (3%) before N 1e5: weak N dependence. sigma/m = 1 reaches the same rho_c at ~7x the time (0.31 at 5 Gyr vs 0.244 at 0.5 Gyr; 1.11 at 6.75 vs 0.914 at 0.85), i.e. faster than 1/sigma scaling at sigma/m = 1.
   rho_c(<0.2 kpc) saturates near 1.6 (r_c = 4 eps): Test 4's "> 2 orders of magnitude" needs a smaller r_c and softening.
   Rung tails (log, latest table): s10_n4e5 at 0.95 Gyr has 0.36% of particles on rung >= 13 (deepest 15), vs 3.9% for s10_ref at 1.06 Gyr. s10_eta (945586) queued. Waiting for n4e5 and e25 to pass 1.05 Gyr.
+- 2026-12-13. Resolution study complete (runs stopped after collapse; analyze_halo.py PBS 945588, 945589). rho_c(<0.2 kpc) [1e10 Msun/kpc^3] at sigma/m = 10:
+  | run | 0.5 Gyr | 0.75 | 0.85 | 0.90 | 0.95 | t(rho_c = 1) | dE/E0 at ~1.06 Gyr |
+  | s10_n25k (N 2.5e4) | 0.225 | 0.695 | 0.985 | 1.32 | 1.61 | 0.85 | +3.4e-4 |
+  | s10_ref (N 1e5, eps 50 pc, eta 0.025) | 0.244 | 0.562 | 0.914 | 1.18 | 1.49 | 0.87 | +2.0e-4 |
+  | s10_eta (dEta 0.0125) | 0.211 | 0.609 | 0.98 | 1.26 | 1.54 | 0.86 | +2.3e-5 (1.12 Gyr) |
+  | s10_n4e5 (N 4e5) | 0.219 | 0.518 | 0.821 | 1.07 | 1.38 | 0.89 | +9.3e-5 |
+  | s10_e25 (eps 25 pc) | 0.216 | 0.516 | 0.823 | 1.08 | 1.36 | 0.89 | +3.8e-4 |
+  t(rho_c = 1) by linear interpolation between snapshots. A 16x change in N moves it by 0.04 Gyr (5%); halving eps by 2%; halving dEta by 1%. The collapse is converged numerically: it is physical for this halo with this SIDM model, not an artefact. The energy error converges with dEta (2.0e-4 -> 2.3e-5 for dEta 0.025 -> 0.0125).
+  sigma/m = 1 reached rho_c = 1 at ~6.7 Gyr, vs 10 x 0.87 = 8.7 Gyr from 1/sigma scaling of sigma/m = 10 (likely 2-body relaxation over the longer run, or departure from 1/sigma scaling).
+  t4s50c (sigma/m = 50) hit the 48 h walltime at 0.58 Gyr, deepest rung 20: rho_c 0.248 (0) 0.14 (0.1) 0.192 (0.2) 0.432 (0.3) 0.865 (0.4) 1.70 (0.5 Gyr).
+  Consequences: Test 3's "flat core over 10 Gyr" cannot hold for this halo at sigma/m = 1, because it core-collapses at ~7 Gyr. Test 4's "> 100x rise in rho_c" cannot be measured with r_c = 0.2 kpc = 4 eps (rho_c saturates near 1.6-1.7, ~7x the initial value).
