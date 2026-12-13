@@ -327,3 +327,4 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   sigma/m = 1 reached rho_c = 1 at ~6.7 Gyr, vs 10 x 0.87 = 8.7 Gyr from 1/sigma scaling of sigma/m = 10 (likely 2-body relaxation over the longer run, or departure from 1/sigma scaling).
   t4s50c (sigma/m = 50) hit the 48 h walltime at 0.58 Gyr, deepest rung 20: rho_c 0.248 (0) 0.14 (0.1) 0.192 (0.2) 0.432 (0.3) 0.865 (0.4) 1.70 (0.5 Gyr).
   Consequences: Test 3's "flat core over 10 Gyr" cannot hold for this halo at sigma/m = 1, because it core-collapses at ~7 Gyr. Test 4's "> 100x rise in rho_c" cannot be measured with r_c = 0.2 kpc = 4 eps (rho_c saturates near 1.6-1.7, ~7x the initial value).
+- 2026-12-13. User decision: keep this halo (option 1). Judge Test 3 on the core phase (~0.5-5 Gyr) and report the collapse as a result. Reruns with dEta 0.0125 and the b3775730 binary, to 5 Gyr (500 steps, 20 outputs): t3s1_eta (945591), CDM control t3cdm_eta (945592), halo_conv.pbs.
