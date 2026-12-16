@@ -8,7 +8,7 @@
 #PBS -j oe
 source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
 T=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
-for RUN in $RUNS; do echo "== $RUN"; RUN=$RUN bash $T/cosmo.pbs; done
+for RUN in $RUNS; do echo "== $RUN"; RUN=$RUN env -u PYTHONHOME bash $T/cosmo.pbs; done
 unset PYTHONHOME
 cd $SIDM_ROOT/runs/test5_cosmo
 $SIDM_ROOT/ana/bin/python $T/analyze_cosmo.py $RUNS
