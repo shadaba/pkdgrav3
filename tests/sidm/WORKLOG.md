@@ -338,6 +338,24 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - Test 5 rerun on the final code (a7109857): test5_cosmo/pair.pbs runs CDM and sigma/m = 1 (cap 16, kappa 0.04) in one job on one node, then analyze_cosmo.py.
 - Test 5 rerun, final code (945598, compute-4-1, CDM then SIDM in one job): CDM 26.6 min, sigma/m = 1 (cap 16, kappa 0.04) 32.9 min = +23.5% (PASS, <= 25%); P(k) max |SIDM/CDM - 1| for k < 1 h/Mpc 3.33e-4 (PASS); M(<2, 4, 8 eps) SIDM/CDM over the 10 most massive halos 0.523 / 0.704 / 0.899 (cored); 3,964 SIDM sub-steps, max P 0.072. (A "Fatal Python error" in the job output came from re-sourcing leap_env.sh with PYTHONHOME set; harmless; pair.pbs now clears it.)
 
+### 2026-12-16: group splashback, first look (Test 6 runs, z = 0)
+- tests/sidm/test6_l100/splashback_l100.py via splashback.pbs (945608, 2.7 min, 13.5 GB): CDM vs s1m16k4
+  (sigma/m = 1, kappa 0.04) and s1m16 (kappa 0.02; a second SIDM realisation = numerical noise floor).
+  Method in the docstring: FoF on CDM, M200m >= 1e13 Msun/h (473 haloes; 1e13 = 1,890 particles), same
+  haloes in all runs, profiles in r / R200m(CDM), Savitzky-Golay slope, r_sp = steepest slope in
+  0.5-3 R200m, environment = overdensity of the 4-8 Mpc/h shell split at the median per mass bin,
+  200 paired bootstrap resamples.
+- Delta r_sp / r_sp(CDM), s1m16k4 / s1m16: 1-3e13 (314): +0.004 / -0.023 (+- 0.04-0.05);
+  3e13-1e14 (127): +0.003 / +0.024 (+- 0.03-0.04); > 1e14 (32): -0.006 / +0.010 (+- 0.013).
+  Environment halves: all |Delta| <= 0.04 except noisy bins (1-3e13 high env -0.04 / -0.09 +- 0.21;
+  bootstrap picks two slope minima). No shift detected; the two SIDM runs differ by as much as SIDM-CDM.
+- Minimum slope: SIDM shallower by 0.02-0.09 in every bin (e.g. > 1e14 high env -3.52 -> -3.43 / -3.51),
+  larger for s1m16k4; no error on it yet. rho ratio at 0.8-2 R200m within 1-3% of 1 (1-2 sigma);
+  at 0.12 R200m +2.5-6% (mass moved out of the ~30-60 kpc/h cores, as in the shell profiles above).
+- Conclusion: at sigma/m = 1 the group splashback radius moves by < ~2-4% (1 sigma 1.3-4.6%), with or
+  without an environment split; any caustic smoothing is at most a few hundredths in slope depth.
+  Limited by 473 haloes in (100 Mpc/h)^3 and ~2,000 particles at 1e13.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
