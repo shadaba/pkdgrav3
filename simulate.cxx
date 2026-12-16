@@ -237,8 +237,9 @@ void MSR::Simulate(double dTime, int iStartStep, bool bRestart) {
         bKickOpen = 1;
     }
     else bKickOpen = 0;
-    /* SIDM, new KDK: rates before the first gravity, so that the first rungs respect dtSIDM */
-    if (parameters.get_bDoSIDM() && parameters.get_bNewKDK()) SIDMScatter(dTime, dDelta, 0, parameters.get_bSIDMRungs(), -1.0, true, true);
+    /* SIDM, new KDK: rates before the first gravity, so that the first rungs respect dtSIDM.
+    ** Not on a restart: the checkpoint holds the rates, and its step boundary was already scattered. */
+    if (parameters.get_bDoSIDM() && parameters.get_bNewKDK() && !bRestart) SIDMScatter(dTime, dDelta, 0, parameters.get_bSIDMRungs(), -1.0, true, true);
     if (DoGravity()) {
         /* Compute the grids of the linear species before doing gravity */
         auto nGridLin = parameters.get_nGridLin();
@@ -293,7 +294,7 @@ void MSR::Simulate(double dTime, int iStartStep, bool bRestart) {
         MemStatus();
     }
     /* SIDM, new KDK: the first scatter, after the opening kick (as after every gravity pass of the loop) */
-    if (parameters.get_bDoSIDM() && parameters.get_bNewKDK() && bKickOpen)
+    if (parameters.get_bDoSIDM() && parameters.get_bNewKDK() && bKickOpen && !bRestart)
         SIDMScatter(dTime, dDelta, 0, parameters.get_bSIDMRungs(), double(iStartStep), bKickOpen);
     if (DoGravity() && bGravStep) {
         assert(parameters.get_bNewKDK() == false); /* for now! */
