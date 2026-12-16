@@ -12,7 +12,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 2 thermalisation | PASS (lambda = 0.836 Gamma vs 0.808 expected, KS p = 1.0, kurtosis 3.004, dE/E ~ 1e-10) | leap, `test2_thermal` |
 | 3 Hernquist sigma/m = 1 (1 Gyr timing run) | runs, dE/E = -6.5e-5; full 10 Gyr not yet run | leap, `halo/` |
 | 4 Hernquist sigma/m = 50 | not converged: rung 15-18, too slow (see 2026-12-09) | leap, `halo/` |
-| 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 2.9e-4, +24.9%; d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
+| 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
 
 ## History
