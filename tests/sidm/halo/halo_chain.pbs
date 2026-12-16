@@ -1,0 +1,36 @@
+#!/bin/bash
+# Isolated Hernquist halo run as a chain of jobs with checkpoint restarts (Test 4: deep core collapse
+# takes longer than one 48 h job). -v RUN,S,N,T,NSTEPS,NOUT,ETA,SOFT as halo_conv.pbs. A checkpoint is
+# written every step (iCheckInterval = 1); the previous one is deleted once a newer one is complete.
+# The first job writes the ICs and starts; later jobs restore the newest checkpoint. Submit the chain
+# with -W depend=afterany:<previous>; a job finds the run finished and exits. Log via logfilter.sh.
+#PBS -N sidm_chain
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4
+#PBS -l walltime=48:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+H=$SIDM_ROOT/pkdgrav3/tests/sidm/halo
+R=$SIDM_ROOT/runs/halo_chain; mkdir -p $R; cd $R
+S=${S:-50}; N=${N:-1e5}; T=${T:-1}; NSTEPS=${NSTEPS:-100}; NOUT=${NOUT:-50}; ETA=${ETA:-0.025}
+export SIDM_SOFT=${SOFT:-0.0125}
+LAST=$(printf "%s/snap.%05d" $RUN $NSTEPS)
+echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); run $RUN: sigma $S, N $N, soft $SIDM_SOFT, eta $ETA, $T Gyr, $NSTEPS steps"
+if [ -e $LAST ]; then echo "finished already ($LAST)"; exit 0; fi
+export PKD_LAUNCH="$H/logfilter.sh mpirun --bind-to none -np 4 $PKDGRAV3 -sz 7"
+export SIDM_EXTRA='dSIDMMaxGravSteps = 16\niCheckInterval = 1'
+# keep only the newest complete checkpoint (its .pkl is written last)
+prune() { ls $RUN/snap.*.chk.pkl 2>/dev/null | sort | head -n -1 | while read p; do rm -f ${p%.pkl}*; done; }
+( while sleep 600; do prune; done ) & PRUNER=$!
+CHK=$(ls $RUN/snap.*.chk.pkl 2>/dev/null | sort | tail -1)
+if [ -z "$CHK" ]; then
+  python $H/run_halo.py $RUN $S $N $T $NSTEPS $NOUT 0.04 $ETA
+else
+  CHK=$(basename ${CHK%.pkl}); echo "restore from $CHK"
+  (cd $RUN && $PKD_LAUNCH $CHK >> run.log)
+fi
+echo "exit=$?"; kill $PRUNER; prune
+unset PYTHONHOME
+awk 'NR==1{e0=$3} END{printf "HALO energy: E0 = %.6e, E(t=%.1f) = %.6e, dE/E0 = %+.2e\n", e0, $1, $3, ($3-e0)/e0}' $RUN/snap.log
+grep -E "^SIDM: active" $RUN/run.log | awk '{if($12+0>p)p=$12+0; if($12+0>0.1)n++} END{print "HALO SIDM sub-steps", NR, "max P over run", p, "sub-steps with P > 0.1", n+0}'
+$SIDM_ROOT/ana/bin/python $H/test4_collapse.py $RUN

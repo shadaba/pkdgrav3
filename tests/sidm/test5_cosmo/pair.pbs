@@ -1,0 +1,14 @@
+#!/bin/bash
+# Test 5 timing pair: CDM and SIDM one after the other in one job, so both run on the same node.
+# -v RUNS="cdm_r2 s1m16k4_r2" (names as cosmo.pbs takes them), then analyze_cosmo.py on the pair.
+#PBS -N sidm_t5_pair
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4
+#PBS -l walltime=06:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+T=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
+for RUN in $RUNS; do echo "== $RUN"; RUN=$RUN bash $T/cosmo.pbs; done
+unset PYTHONHOME
+cd $SIDM_ROOT/runs/test5_cosmo
+$SIDM_ROOT/ana/bin/python $T/analyze_cosmo.py $RUNS
