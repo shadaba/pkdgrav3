@@ -1,0 +1,11 @@
+#!/bin/bash
+# Group splashback first look: qsub -v RUNS="s1m16k4 s1m16" splashback.pbs  (CDM run "cdm" is always first)
+#PBS -N sidm_sp
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=1
+#PBS -l walltime=4:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh; unset PYTHONHOME
+cd $SIDM_ROOT/runs/test6_l100
+/usr/bin/time -v $SIDM_ROOT/ana/bin/python $SIDM_ROOT/pkdgrav3/tests/sidm/test6_l100/splashback_l100.py cdm $RUNS > splashback.out 2> sp_time.log
+cat splashback.out; grep -E "Elapsed|Maximum resident" sp_time.log
