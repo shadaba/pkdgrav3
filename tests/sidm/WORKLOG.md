@@ -15,6 +15,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 4 Hernquist sigma/m = 50 | running: checkpoint chain t4s50e12 (eps 12.5 pc), 0.52 of 1 Gyr at 2026-12-17, collapsing (rung 21) | leap, `halo/halo_chain.pbs`, `test4_collapse.py` |
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
+| 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | set up 2026-12-17, queued after the Test 4 chain | leap, `infall/` |
 
 ## History
 
@@ -388,6 +389,24 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   unit error (km/s vs code velocity, 207 km/s) would change these by orders of magnitude. w = 1e6 km/s gives
   the constant run's events exactly (1,436). Max P 0.013 (w 100), 0.032 (w 30).
 - Leap binary not rebuilt yet (Test 4 chain still uses it; constant sigma/m is unchanged by this commit).
+
+### 2026-12-17: Test 7 set up (subhalo survival and the velocity correlation of a bound pair after infall)
+- tests/sidm/infall/run_infall.py: host Hernquist 1e12 Msun, a = 30 kpc (cut 300 kpc); primary 1e11, a = 6
+  kpc (cut 36 kpc, inside its Hill radius at 100 kpc); satellite = the Test 3 halo 1e10, a = 2 kpc (cut 9 kpc)
+  on a circular orbit of 25 kpc around the primary, inclined 60 deg. The pair starts at the apocentre (100 kpc)
+  of a host orbit with pericentre 30 kpc (v_t 87 km/s). Equal particle masses 5e5 Msun: N = 1.81e6 (host
+  1.65e6, primary 1.47e5, satellite 1.34e4); eps 0.1 kpc; 4 Gyr in 400 steps, 80 outputs.
+  Models: cdm, s1 (constant 1 cm^2/g), vd (70 cm^2/g, w = 40 km/s: sigma/m 6.6 / 0.96 / 0.044 at 60 /
+  110 / 250 km/s; ~3 cm^2/g effective in the satellite centre).
+- analyze_infall.py: per snapshot, primary and satellite tracked by their initial members: centre
+  (shrinking spheres from the tracer median), bound mass (iterative unbinding, spherical potential), central
+  density, offset of the 10% initially most bound ('stellar') tracers from the DM centre, host-centric
+  distance, pair separation / relative speed / binding energy of the satellite to the primary, and the cosine
+  of the angle between their host-centric velocities.
+- Mac smoke test (mp 1e7 Msun, N = 9e4, eps 0.3 kpc, 1 Gyr, 20 steps; cdm 132 s, vd 147 s): orbit pericentre
+  ~25 kpc at 0.8 Gyr, satellite sinking in the primary (d_PS 25 -> 7 kpc), bound until 1 Gyr in both.
+- Leap: separate binary build_vdep (this commit) so the Test 4 chain keeps its binary; infall_chain.pbs
+  queued with depend=afterany on the last Test 4 job.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).

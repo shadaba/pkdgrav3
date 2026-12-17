@@ -1,0 +1,39 @@
+#!/bin/bash
+# SIDM Test 7 (bound pair falling into a host, run_infall.py) as a chain of jobs with checkpoint restarts.
+# qsub -v RUN=<name>,MODEL=<cdm|s1|vd|...>[,MP=5e5,T=4,NSTEPS=400,NOUT=80,ETA=0.025,SOFT=0.1] infall_chain.pbs
+# Uses the binary $SIDM_ROOT/build_vdep/pkdgrav3 (built at the commit with the exact <sigma v> time step;
+# the Test 4 chain keeps $SIDM_ROOT/build). Checkpoint every 10 steps; only the newest is kept.
+# A job finds the run finished (last snapshot present) and only reruns the analysis.
+#PBS -N sidm_infall
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4
+#PBS -l walltime=48:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+I=$SIDM_ROOT/pkdgrav3/tests/sidm/infall
+PKD=$SIDM_ROOT/build_vdep/pkdgrav3
+R=$SIDM_ROOT/runs/infall; mkdir -p $R; cd $R
+MP=${MP:-5e5}; T=${T:-4}; NSTEPS=${NSTEPS:-400}; NOUT=${NOUT:-80}; ETA=${ETA:-0.025}
+export SIDM_SOFT=${SOFT:-0.1}
+LAST=$(printf "%s/snap.%05d" $RUN $NSTEPS)
+echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); binary $(ls -l --time-style=+%F_%T $PKD | awk '{print $6}'); run $RUN: model $MODEL, mp $MP, soft $SIDM_SOFT, eta $ETA, $T Gyr, $NSTEPS steps"
+if [ ! -e $LAST ]; then
+  export PKD_LAUNCH="$SIDM_ROOT/pkdgrav3/tests/sidm/halo/logfilter.sh mpirun --bind-to none -np 4 $PKD -sz 7"
+  export SIDM_EXTRA='iCheckInterval = 10'
+  prune() { ls $RUN/snap.*.chk.pkl 2>/dev/null | sort | head -n -1 | while read p; do rm -f ${p%.pkl}*; done; }
+  ( while sleep 600; do prune; done ) & PRUNER=$!
+  CHK=$(ls $RUN/snap.*.chk.pkl 2>/dev/null | sort | tail -1)
+  if [ -z "$CHK" ]; then
+    /usr/bin/time -v python $I/run_infall.py $RUN $MODEL $MP $T $NSTEPS $NOUT $ETA 2>> $RUN.time
+  else
+    CHK=$(basename ${CHK%.pkl}); echo "restore from $CHK"
+    (cd $RUN && /usr/bin/time -v $PKD_LAUNCH $CHK >> run.log 2>> ../$RUN.time)
+  fi
+  echo "exit=$?"; kill $PRUNER; prune
+  grep -E "Elapsed|Maximum resident" $RUN.time | tail -2
+fi
+unset PYTHONHOME
+[ -e $LAST ] || { echo "not finished yet"; exit 0; }
+awk 'NR==1{e0=$3} END{printf "INFALL energy: E0 = %.6e, E(t) = %.6e, dE/E0 = %+.2e\n", e0, $3, ($3-e0)/e0}' $RUN/snap.log
+grep -E "^SIDM: active" $RUN/run.log | awk '{if($12+0>p)p=$12+0; if($12+0>0.1)n++; e=$7+0} END{print "INFALL SIDM sub-steps", NR, "max P over run", p, "sub-steps with P > 0.1", n+0, "events", e}'
+$SIDM_ROOT/ana/bin/python $I/analyze_infall.py $RUN > $RUN.ana; tail -n 85 $RUN.ana
