@@ -9,6 +9,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | Test | Status | Where / how |
 |---|---|---|
 | 1 uniform box rate, conservation, MPI invariance | PASS, bitwise identical at np 1/2/4 | leap + Mac, `test1_box/test_box.py` (Python driver) |
+| 1v velocity-dependent sigma/m = s0/(1+v^2/w^2)^2 | PASS: event count, rate vs particle speed, time step = closed form (6e-8), conservation, W/sigma_1D = 0.3, 1, 3, inf; halo units check within ~3% (2026-12-17) | Mac, `test1_box/test_box_vdep.py` |
 | 2 thermalisation | PASS (lambda = 0.836 Gamma vs 0.808 expected, KS p = 1.0, kurtosis 3.004, dE/E ~ 1e-10) | leap, `test2_thermal` |
 | 3 Hernquist sigma/m = 1 | PASS criteria 1-3 over the core phase 0.5-3.5 Gyr (rho slope > -0.5, isothermal sigma_v, dE/E0 -1.6e-5); no published run of this halo to compare with; core collapse after ~3.5 Gyr, converged in N, eps, dEta (2026-12-13/15) | leap, `halo/test3_criteria.py` |
 | 4 Hernquist sigma/m = 50 | running: checkpoint chain t4s50e12 (eps 12.5 pc), 0.52 of 1 Gyr at 2026-12-17, collapsing (rung 21) | leap, `halo/halo_chain.pbs`, `test4_collapse.py` |
@@ -355,6 +356,38 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - Conclusion: at sigma/m = 1 the group splashback radius moves by < ~2-4% (1 sigma 1.3-4.6%), with or
   without an environment split; any caustic smoothing is at most a few hundredths in slope depth.
   Limited by 473 haloes in (100 Mpc/h)^3 and ~2,000 particles at 1e13.
+
+### 2026-12-17: velocity-dependent cross-section validated; time step uses the exact <sigma v>
+- The code had sigma/m = s0 / (1 + v^2/w^2)^2 (dSIDMVelScale = w, km/s) since the start, never tested.
+- New tests/sidm/test1_box/test_box_vdep.py (Python driver, uniform box as Test 1, code units, W in units of
+  sigma_1D, s0 set so that the mean rate is 1, Gamma t = 0.02 in 10 steps, 160^3 on the Mac, -sz 8, ~15 s each):
+  * events: W = inf / 0.3 / 1 / 3: -0.06 / -1.55 / -1.43 / -0.49 sigma; new seeds (11-13), W = 0.3: +1.80 /
+    +0.29 / +1.26, W = 1: -0.37 / -0.14 / +1.37 sigma. No bias.
+  * mean scatters per particle in 12 bins of the initial speed vs Gamma(u) t (quadrature over the
+    noncentral-chi relative-speed density): chi^2 / 12 bins = 11.1 / 16.7 / 17.0 / 16.3 (p 0.15-0.52); the
+    shape flips as expected (W = 0.3: slow particles scatter 10x more often than fast ones; constant: 2x less).
+  * Two test bugs on the way, both mine: (1) predicting the fraction scattered as < 1 - exp(-g t) > over
+    partner speeds instead of 1 - exp(-<g> t); (2) the fraction scattered at least once is biased low
+    (-1 to -6% at Gamma t = 0.1) in a static box: neighbour sets and kernel weights never change, so
+    per-particle rates are over-dispersed. The mean count is linear in the rates and is used instead.
+- Time step bug found: dtSIDM used kappa / (rho sigma(<v>) <v>), which underestimates the rate when w < <v>
+  (slow pairs dominate): 1.6x at w = sigma_1D, 4x at w = 0.3 sigma_1D (over-estimates by up to 12% near
+  w = 1.5 sigma_1D). Now kappa / (rho <sigma v>) with the closed form for a local Maxwellian,
+  <sigma v> = s0 s sqrt(2/pi) 2 b^2 [(1 + b) e^b E1(b) - 1], s = sqrt(2) sigma_1D, b = w^2 / (2 s^2)
+  (sidmMeanSigmaV in sidm/sidm.h; matches quadrature to 1e-10 for w / sigma_1D = 0.01-1e5). Constant
+  sigma/m keeps the old expression (bitwise). Test: per-particle fDtSIDM vs kappa / (rho_hat <sigma v>(sigma_hat))
+  from the stored density and sigma_1D: max relative difference 5.9e-8. fDtSIDM Gamma / kappa (Gamma = 1 the
+  true mean rate) median 0.849 / 0.607 / 0.662 / 0.759 for W = inf / 0.3 / 1 / 3; the old estimate gives
+  0.849 / 2.260 / 0.953 / 0.675. Medians < 1 come from the 32-neighbour rho and sigma_1D noise (5-95% range
+  0.3-1.6): shorter, i.e. safer, steps.
+- Physical units (w in km/s, main time-stepping loop): Hernquist halo of Test 3, N = 2e4, 0.01 Gyr, kappa
+  0.04, cap 16, Mac. Events summed over 5 iSIDMSeeds: constant 10 cm^2/g 7,406; w = 100 km/s, s0 = 40: 7,240;
+  w = 30 km/s, s0 = 400: 5,136. Ratios 0.978 +- 0.016 and 0.694 +- 0.013 vs 0.946 and 0.676 predicted from
+  the initial conditions (32 nearest neighbours, pair speeds, density-weighted; uniform vs smooth kernel
+  weights differ by 0.5%): +3.4% (2.0 sigma), +2.6% (1.4 sigma), within the accuracy of that estimate. A
+  unit error (km/s vs code velocity, 207 km/s) would change these by orders of magnitude. w = 1e6 km/s gives
+  the constant run's events exactly (1,436). Max P 0.013 (w 100), 0.032 (w 30).
+- Leap binary not rebuilt yet (Test 4 chain still uses it; constant sigma/m is unchanged by this commit).
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).

@@ -172,9 +172,11 @@ void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, 
     const sidmParams& S = smf->sidm;
     sidmDensitySigma(pkd, P, fBall, nSmooth, nnList);
     auto& ps = P.sidm();
-    /* SIDM time step: kappa / (rho_phys sigma(<v>)/m <v>), <v> = mean pair speed of a Maxwellian = 4/sqrt(pi) sigma_1D */
+    /* SIDM time step: kappa / (rho_phys <sigma v>), <.> over the pair speeds of a local Maxwellian of 1D dispersion
+    ** sigma_1D (constant sigma/m: sigma/m <v>, <v> = 4/sqrt(pi) sigma_1D) */
     const double vchar = 4.0 / sqrt(M_PI) * ps.fSigV * S.dVelFac;
-    const double rate = P.density() * S.dRhoFac * sidmSigma(S, vchar) * vchar;
+    const double rate = S.dWKms <= 0.0 ? P.density() * S.dRhoFac * S.dSigmaCode * vchar // as before (bitwise)
+                                       : P.density() * S.dRhoFac * sidmMeanSigmaV(S, ps.fSigV * S.dVelFac);
     ps.fDtSIDM = rate > 0.0 ? S.dKappa / rate : HUGE_VALF;
     sidmCandidates(pkd, S, P, fBall, nSmooth, nnList, true);
     sidmHintNeighbours(pkd, S, P, nSmooth, nnList);

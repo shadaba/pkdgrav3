@@ -165,4 +165,45 @@ static inline double sidmSigma(const sidmParams& s, double v) {
     return s.dSigmaCode / (d * d);
 }
 
+/* e^b E1(b), b > 0: series for b < 1, Lentz continued fraction 1/(b+1- 1/(b+3- 4/(b+5- ...))) otherwise. */
+static inline double sidmExpE1(double b) {
+    if (b < 1.0) {
+        double t = 1.0, s = 0.0;
+        for (int k = 1; k < 40; ++k) {
+            t *= -b / k;
+            s += t / k;
+        }
+        return exp(b) * (-0.57721566490153286 - log(b) - s);
+    }
+    double B = b + 1.0, C = 1e300, D = 1.0 / B, h = D;
+    for (int i = 1; i < 300; ++i) {
+        const double a = -double(i) * i;
+        B += 2.0;
+        D = 1.0 / (a * D + B);
+        C = B + a / C;
+        const double del = C * D;
+        h *= del;
+        if (fabs(del - 1.0) < 1e-15) break;
+    }
+    return h;
+}
+
+/*
+** <sigma(v) v> over the relative speeds of two Maxwellian particles of 1D dispersion sig1D (physical, code
+** units): v is Maxwellian with dispersion s = sqrt(2) sig1D. With b = w^2 / (2 s^2),
+**   <sigma v> = (sigma/m)_0 s sqrt(2/pi) 2 b^2 [(1 + b) e^b E1(b) - 1]
+** (-> (sigma/m)_0 <v> = (sigma/m)_0 4 sig1D / sqrt(pi) for w -> infinity). Used for the SIDM time step:
+** sigma(<v>) <v> underestimates it when w < <v> (by 1.6x at w = sig1D, 4x at w = 0.3 sig1D).
+*/
+static inline double sidmMeanSigmaV(const sidmParams& s, double sig1D) {
+    const double vmean = 4.0 / sqrt(M_PI) * sig1D;
+    if (s.dWKms <= 0.0) return s.dSigmaCode * vmean;
+    if (sig1D <= 0.0) return 0.0;
+    const double w = s.dWKms / s.dKmPerSec, sr = M_SQRT2 * sig1D;
+    const double b = w * w / (2.0 * sr * sr);
+    const double ib = 1.0 / b;
+    const double H = b > 1e3 ? ib * ib * (1.0 - ib * (4.0 - ib * (18.0 - 96.0 * ib))) : (1.0 + b) * sidmExpE1(b) - 1.0;
+    return s.dSigmaCode * sr * sqrt(2.0 / M_PI) * 2.0 * b * b * H;
+}
+
 #endif
