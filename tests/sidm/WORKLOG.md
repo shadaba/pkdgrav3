@@ -10,8 +10,8 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 |---|---|---|
 | 1 uniform box rate, conservation, MPI invariance | PASS, bitwise identical at np 1/2/4 | leap + Mac, `test1_box/test_box.py` (Python driver) |
 | 2 thermalisation | PASS (lambda = 0.836 Gamma vs 0.808 expected, KS p = 1.0, kurtosis 3.004, dE/E ~ 1e-10) | leap, `test2_thermal` |
-| 3 Hernquist sigma/m = 1 (1 Gyr timing run) | runs, dE/E = -6.5e-5; full 10 Gyr not yet run | leap, `halo/` |
-| 4 Hernquist sigma/m = 50 | not converged: rung 15-18, too slow (see 2026-12-09) | leap, `halo/` |
+| 3 Hernquist sigma/m = 1 | PASS criteria 1-3 over the core phase 0.5-3.5 Gyr (rho slope > -0.5, isothermal sigma_v, dE/E0 -1.6e-5); no published run of this halo to compare with; core collapse after ~3.5 Gyr, converged in N, eps, dEta (2026-12-13/15) | leap, `halo/test3_criteria.py` |
+| 4 Hernquist sigma/m = 50 | running: checkpoint chain t4s50e12 (eps 12.5 pc), 0.52 of 1 Gyr at 2026-12-17, collapsing (rung 21) | leap, `halo/halo_chain.pbs`, `test4_collapse.py` |
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
 
