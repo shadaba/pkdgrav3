@@ -12,10 +12,10 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 1v velocity-dependent sigma/m = s0/(1+v^2/w^2)^2 | PASS: event count, rate vs particle speed, time step = closed form (6e-8), conservation, W/sigma_1D = 0.3, 1, 3, inf; halo units check within ~3% (2026-12-17) | Mac, `test1_box/test_box_vdep.py` |
 | 2 thermalisation | PASS (lambda = 0.836 Gamma vs 0.808 expected, KS p = 1.0, kurtosis 3.004, dE/E ~ 1e-10) | leap, `test2_thermal` |
 | 3 Hernquist sigma/m = 1 | PASS criteria 1-3 over the core phase 0.5-3.5 Gyr (rho slope > -0.5, isothermal sigma_v, dE/E0 -1.6e-5); no published run of this halo to compare with; core collapse after ~3.5 Gyr, converged in N, eps, dEta (2026-12-13/15) | leap, `halo/test3_criteria.py` |
-| 4 Hernquist sigma/m = 50 | running: checkpoint chain t4s50e12 (eps 12.5 pc), 0.52 of 1 Gyr at 2026-12-17, collapsing (rung 21) | leap, `halo/halo_chain.pbs`, `test4_collapse.py` |
+| 4 Hernquist sigma/m = 50 | PASS: rho_100 rise x135 by 0.50 Gyr (x384 at 0.52, r_100 17 pc > eps), max P 0.038 (none > 0.1), max abs(dE/E0) 1.4e-4; stopped at 0.54 Gyr (deep collapse, ~17 h wall per 0.02 Gyr) (2026-12-17) | leap, `halo/halo_chain.pbs`, `test4_collapse.py` |
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
-| 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | set up 2026-12-17, queued after the Test 4 chain | leap, `infall/` |
+| 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | running since 2026-12-17 (945638-40, follow-ons 945641-43) | leap, `infall/` |
 
 ## History
 
@@ -407,6 +407,19 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   ~25 kpc at 0.8 Gyr, satellite sinking in the primary (d_PS 25 -> 7 kpc), bound until 1 Gyr in both.
 - Leap: separate binary build_vdep (this commit) so the Test 4 chain keeps its binary; infall_chain.pbs
   queued with depend=afterany on the last Test 4 job.
+
+### 2026-12-17: Test 4 result (sigma/m = 50, eps 12.5 pc, N = 1e5, checkpoint chain t4s50e12)
+- test4_collapse.py in a 1-CPU PBS job (945636) on the 27 snapshots to 0.54 Gyr: rho_100 (density at the
+  100 nearest particles to the shrinking-sphere centre, 1e10 Msun/kpc^3) 0.894 at t = 0, minimum 0.119 at
+  0.04 Gyr (core), then 0.66 / 2.0 / 16.1 / 45.6 / 435 at 0.30 / 0.40 / 0.50 / 0.52 / 0.54 Gyr. Rise x135
+  by 0.50 Gyr (r_100 = 24 pc ~ 2 eps), x384 at 0.52 (17 pc); the x3,667 at 0.54 Gyr has r_100 = 8 pc < eps and
+  is resolution-limited. rho(<0.2 kpc) 0.118 -> 1.74. PASS.
+- Max P over the run (grep of run.log in PBS job 945637): 0.038 over 4,834,688 SIDM sub-steps, none > 0.1;
+  47,049,014 events. PASS. Max |dE/E0| = 1.37e-4 (limit 2e-3). PASS.
+- Cost: deep collapse puts the innermost particles on rung 21; the last 0.04 Gyr took ~17 h wall, so 1 Gyr
+  would need ~400 h more. Chain stopped at 0.54 Gyr (jobs 945595-97 deleted); newest checkpoint
+  snap.00054.chk kept for a restart if wanted.
+- Test 7 jobs then submitted without the Test 4 dependency.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
