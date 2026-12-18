@@ -2,7 +2,7 @@
 # SIDM Test 7 follow-up controls: for one realisation SEED, the pair without the host (INFALL_ISO=nohost) and
 # the satellite alone (INFALL_ISO=sat), for the models cdm, s1, vd: 6 runs at once on one node, each one
 # pkdgrav3 process (mpirun -np 1, 5 threads). Same pair, mass resolution and output times as the full runs.
-# qsub -v SEED=1[,PAIR=3:4:6:0.5:1.5:3.5:12,MP=5e5,T=5,NSTEPS=500,NOUT=100] infall_controls.pbs
+# qsub -v SEED=1[,TAG=t7 (run names TAG{n,s}_MODEL_SEED),PAIR=3:4:6:0.5:1.5:3.5:12,MP=5e5,T=5,NSTEPS=500,NOUT=100] infall_controls.pbs
 #PBS -N sidm_infctl
 #PBS -q workq
 #PBS -l select=1:ncpus=32:mpiprocs=6
@@ -17,13 +17,13 @@ export INFALL_PAIR=${PAIR:-3:4:6:0.5:1.5:3.5:12} INFALL_SEED=$SEED SIDM_SOFT=0.1
 export PKD_LAUNCH="mpirun --bind-to none -np 1 $PKD -sz 5"
 echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); binary $(ls -l --time-style=+%F_%T $PKD | awk '{print $6}'); seed $SEED, pair $INFALL_PAIR, mp $MP, $T Gyr, $NSTEPS steps"
 for iso in nohost sat; do for m in cdm s1 vd; do
-  RUN=t7${iso:0:1}_${m}_$SEED
+  RUN=${TAG:-t7}${iso:0:1}_${m}_$SEED
   ( INFALL_ISO=$iso /usr/bin/time -v python $I/run_infall.py $RUN $m $MP $T $NSTEPS $NOUT 0.025 2> $RUN.time > $RUN.out ) &
 done; done
 wait
 unset PYTHONHOME
 for iso in nohost sat; do for m in cdm s1 vd; do
-  RUN=t7${iso:0:1}_${m}_$SEED
+  RUN=${TAG:-t7}${iso:0:1}_${m}_$SEED
   echo "== $RUN"; grep "INFALL" $RUN.out; grep -E "Elapsed|Maximum resident" $RUN.time
   awk 'NR==1{e0=$3} END{printf "INFALL energy: dE/E0 = %+.2e\n", ($3-e0)/e0}' $RUN/snap.log
   grep -E "^SIDM: active" $RUN/run.log | awk '{if($12+0>p)p=$12+0; if($12+0>0.1)n++; e=$7+0} END{print "INFALL SIDM sub-steps", NR, "max P over run", p, "sub-steps with P > 0.1", n+0, "events", e}'
