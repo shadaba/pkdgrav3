@@ -16,6 +16,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
 | 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | done 2026-12-18: code checks PASS; physics in History (one orbit, one realisation) | leap, `infall/` |
+| 7f follow-up: primary 3e10 + satellite 5e9 on a 150/50 kpc orbit, 3 seeds x cdm/s1/vd, no-host and satellite-only controls, 5 Gyr | submitted 2026-12-18 (945644-49; lane 3 and controls waiting on the CPU limit) | leap, `infall/` |
 
 ## History
 
@@ -443,6 +444,22 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   changes when the pair stops being bound (earlier disruption), not the velocity correlation before that.
 - Caveats: one orbit and one realisation per model, and no isolated controls, so internal core formation is
   not separated from evaporation by the host.
+
+### 2026-12-18: Test 7 follow-up set up
+- Aim: the velocity correlation of the pair with the primary surviving, scatter between realisations, and
+  controls that separate the satellite's own evolution from the primary's and the host's.
+- Pair (INFALL_PAIR=3:4:6:0.5:1.5:3.5:12): primary 3e10 Msun, a = 4 kpc, cut 6a; satellite 5e9, a = 1.5 kpc,
+  cut 3.5a (inside its Hill radius in the primary, ~5.5 kpc), circular at 12 kpc (v_c 77.8 km/s). Host orbit
+  apocentre 150, pericentre 50 kpc (v_t 86.4 km/s; INFALL_ORBIT=150:50). mp 5e5 Msun: host 1,652,893,
+  primary 44,082, satellite 6,049 particles. 5 Gyr in 500 steps, 100 outputs.
+- Realisations INFALL_SEED = 1, 2, 3 (object sampling seeds + 10 K, iSIDMSeed 42 + K), models cdm, s1, vd:
+  9 full runs (infall_chain.pbs, 3 lanes of 3 dependent jobs). Controls (infall_controls.pbs, 6 runs per
+  seed on one node): the pair without the host (t7n_*) and the satellite alone (t7s_*).
+- analyze_infall.py now also tracks the satellite's 'stellar' tracers after disruption: median distance to the
+  primary d_tr, |mean velocity difference| dv_tr and cos_tr; summarize_infall.py gives disruption time t_dis,
+  unbinding time t_unb and mean +- sd over seeds.
+- Mac smoke test (vd, seed 1; full run mp 1e7, 1 Gyr, 20 steps; nohost mp 2e6 and sat mp 5e5, 0.5 Gyr):
+  all three ran and were analysed (155 / 160 / 323 s).
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
