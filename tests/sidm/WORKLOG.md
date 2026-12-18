@@ -16,7 +16,8 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
 | 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | done 2026-12-18: code checks PASS; physics in History (one orbit, one realisation) | leap, `infall/` |
-| 7f follow-up: primary 3e10 + satellite 5e9 on a 150/50 kpc orbit, 3 seeds x cdm/s1/vd, no-host and satellite-only controls, 5 Gyr | submitted 2026-12-18 (945644-49; lane 3 and controls waiting on the CPU limit) | leap, `infall/` |
+| 7f follow-up v1 (satellite 5e9 at 12 kpc in a 3e10 primary): satellite merges into the primary by ~1 Gyr, before host pericentre; full runs finishing for seed statistics | 945644-49, 945704/08/71; controls 2-3 deleted | leap, `infall/` |
+| 7g follow-up v2: satellite 2e9 at 15 kpc, host orbit 100/40 kpc, mp 2.5e5, 3 seeds x cdm/s1/vd + controls | being submitted 2026-12-18 | leap, `infall/` |
 
 ## History
 
@@ -460,6 +461,28 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   unbinding time t_unb and mean +- sd over seeds.
 - Mac smoke test (vd, seed 1; full run mp 1e7, 1 Gyr, 20 steps; nohost mp 2e6 and sat mp 5e5, 0.5 Gyr):
   all three ran and were analysed (155 / 160 / 323 s).
+
+### 2026-12-18: Test 7 follow-up v1 result (partial) and v2
+- Measured from RUN/infall_ana.npz (analyze_infall.py at the end of each PBS job), copied to the Mac and
+  summarised there with summarize_infall.py (leap refused even a 1-CPU job at the per-user CPU limit).
+  Done: full cdm seeds 1, 3; s1 seeds 1, 2; vd seed 2; controls seed 1.
+- Design flaw: the 5e9 satellite (1/6 of the primary) sinks to the primary's centre by dynamical friction
+  and is destroyed at t_dis = 1.0-1.2 (cdm), 0.9 (s1), 0.9 (vd) Gyr, while the primary is still at 107 kpc
+  from the host. The no-host controls give the same times (1.25 / 0.9 / 1.0 Gyr), so the host plays no part:
+  v1 measures a minor merger inside the primary, not the pair's infall.
+- What v1 does show: SIDM destroys the satellite 0.1-0.3 Gyr earlier, and its 'stellar' tracers settle
+  further out in the primary (median distance at 2 Gyr: cdm 0.81 kpc, s1 2.6, vd 2.2; no-host 0.9 / 2.8 /
+  2.0). Satellite alone (t7s_*): bound mass constant (cdm 3.02e9 throughout); rho(<0.5 kpc) cdm 56 -> 57,
+  s1 60 -> 97, vd 52 -> 87 (1e7 Msun/kpc^3) over 5 Gyr. Controls' |dE/E0| 6e-5 (pair) and 3-6e-4
+  (satellite alone); max P 0.045.
+- Remaining v1 full runs are left to finish (3 seeds per model for the primary and the minor merger); the
+  seed-2 and seed-3 control jobs (945776, 945787) were deleted to free queue slots.
+- v2 (Mac check, no host, mp 2e6, 2.5 Gyr): satellite 2e9 Msun, a = 1.1 kpc, cut 4a, circular at 15 kpc in
+  the 3e10 primary: bound mass 1.26e9 -> 0.30e9 and d_PS 14 -> 3.4 kpc at 2.4 Gyr (cdm; s1 the same within
+  noise), so it survives to the host pericentre. Host orbit 100/40 kpc: the primary's Hill radius at 40 kpc
+  is ~12.5 kpc < 15 kpc, so the host should strip the satellite from the primary at the first pericentre
+  (~0.9 Gyr), the regime the velocity-correlation question is about. mp 2.5e5 Msun (satellite ~5,500
+  particles, host 3.3e6).
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
