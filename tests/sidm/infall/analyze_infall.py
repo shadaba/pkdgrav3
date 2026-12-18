@@ -15,6 +15,11 @@ Pair (satellite relative to the primary): separation d_PS, relative speed dv_PS 
 satellite's energy in the primary, E_PS = dv^2/2 + Phi_P(d) (Phi_P from the primary's bound members;
 E_PS < 0: the satellite is still bound to the primary), and cos of the angle between the host-centric
 velocities of P and S (velocity correlation of the pair).
+Tracer pair (defined also after the satellite is disrupted): the satellite's 'stellar' tracers (all of them,
+bound or not) relative to the primary centre: median separation d_tr, |mean velocity difference| dv_tr (km/s)
+and cos of the angle between the host-centric velocities cos_tr. Controls without a host (INFALL_ISO) use
+the members' centre of mass in place of the host; quantities of absent objects are nan.
+Each run's rows are also saved to RUNDIR/infall_ana.npz (for summarize_infall.py).
 Prints a table per run and, at the end, run-vs-reference differences at selected times.
 """
 import os, sys, glob
@@ -48,6 +53,7 @@ def unbind(x, v, m, c, rv):
         d = np.linalg.norm(x - c, axis=1)
         core = b & (d < rv)
         if core.sum() < 10: core = b
+        if not core.any(): return b, v.mean(0)
         vc = v[core].mean(0)
         phi = np.zeros(len(x)); phi[b] = sph_phi(d[b], m)[0]
         e = 0.5 * ((v - vc) ** 2).sum(1) + phi
@@ -68,10 +74,16 @@ def analyse(run):
         _, m, x, v = read_tipsy_dark(f); mp = m[0]
         row = {'t': int(f[-5:]) * ddelta * TMYR / 1e3}
         h0, h1 = rng['host']
-        cen['host'] = shrink(x[h0:h1], cen.get('host', x[h0:h1].mean(0)), 50.0)
+        if h1 > h0:
+            cen['host'] = shrink(x[h0:h1], cen.get('host', x[h0:h1].mean(0)), 50.0); vh = v[h0:h1].mean(0)
+        else:
+            cen['host'] = x.mean(0); vh = v.mean(0)
         res = {}
         for k in ('primary', 'satellite'):
             i0, i1 = rng[k]; xk, vk = x[i0:i1], v[i0:i1]
+            if i1 == i0:
+                for q in ('M', 'rho', 'off', 'dh'): row[f'{q}_{k}'] = np.nan
+                continue
             c0 = np.median(x[mem[f'tracer_{k}']], axis=0)
             c = shrink(xk, c0, 30.0 if k == 'primary' else 8.0); cen[k] = c
             b, vc = unbind(xk, vk, mp, c, RV[k])
@@ -82,14 +94,21 @@ def analyse(run):
             row[f'rho_{k}'] = (b & (d < RC[k])).sum() * mp * 1e10 / (4 / 3 * np.pi * RC[k] ** 3) / 1e7
             row[f'off_{k}'] = np.linalg.norm(x[i0:i1][trb].mean(0) - c) if len(trb) else np.nan
             row[f'dh_{k}'] = np.linalg.norm(c - cen['host'])
+        for q in ('d_PS', 'dv_PS', 'E_PS', 'cos_v', 'd_tr', 'dv_tr', 'cos_tr'): row[q] = np.nan
+        if len(res) < 2:
+            out.append(row); continue
         P, S = res['primary'], res['satellite']
+        st = mem['tracer_satellite']
+        row['d_tr'] = np.median(np.linalg.norm(x[st] - P['c'], axis=1))
+        a, bb = P['vc'] - vh, v[st].mean(0) - vh
+        row['dv_tr'] = np.linalg.norm(bb - a) * VKMS
+        row['cos_tr'] = a @ bb / (np.linalg.norm(a) * np.linalg.norm(bb))
         dr = S['c'] - P['c']; dv = S['vc'] - P['vc']; dps = np.linalg.norm(dr)
         i0, i1 = rng['primary']
         rp = np.linalg.norm(x[i0:i1][P['b']] - P['c'], axis=1)
         mpin = (rp < dps).sum() * mp; mpout = mp * np.sum(1 / rp[rp >= dps])
         row['d_PS'] = dps; row['dv_PS'] = np.linalg.norm(dv) * VKMS
         row['E_PS'] = (0.5 * dv @ dv - mpin / dps - mpout) * VKMS ** 2
-        vh = v[rng['host'][0]:rng['host'][1]].mean(0)
         a, bb = P['vc'] - vh, S['vc'] - vh
         row['cos_v'] = a @ bb / (np.linalg.norm(a) * np.linalg.norm(bb))
         out.append(row)
@@ -98,12 +117,13 @@ def analyse(run):
 COLS = [('t', '{:5.2f}'), ('dh_primary', '{:6.1f}'), ('dh_satellite', '{:6.1f}'), ('M_primary', '{:9.3e}'),
         ('M_satellite', '{:9.3e}'), ('rho_primary', '{:7.3f}'), ('rho_satellite', '{:7.3f}'),
         ('off_primary', '{:6.2f}'), ('off_satellite', '{:6.2f}'), ('d_PS', '{:6.1f}'), ('dv_PS', '{:6.1f}'),
-        ('E_PS', '{:+8.0f}'), ('cos_v', '{:+6.3f}')]
+        ('E_PS', '{:+8.0f}'), ('cos_v', '{:+6.3f}'), ('d_tr', '{:6.1f}'), ('dv_tr', '{:6.1f}'), ('cos_tr', '{:+6.3f}')]
 res = {}
 for run in sys.argv[1:]:
     name = os.path.basename(os.path.normpath(run)); res[name] = analyse(run)
+    np.savez(os.path.join(run, 'infall_ana.npz'), **{k: np.array([r[k] for r in res[name]]) for k in res[name][0]})
     print(f'\nINFALL {name}: d_host (kpc) P S | M_bound (Msun) P S | rho_c (1e7 Msun/kpc^3) P (<2 kpc) S (<0.5 kpc) | '
-          f'tracer offset (kpc) P S | d_PS (kpc) dv_PS (km/s) E_PS (km^2/s^2) cos(v_P, v_S)')
+          f'tracer offset (kpc) P S | d_PS (kpc) dv_PS (km/s) E_PS (km^2/s^2) cos(v_P, v_S) | d_tr dv_tr cos_tr')
     for r in res[name]:
         print('INFALL ' + ' '.join(fmt.format(r[k]) for k, fmt in COLS))
 names = list(res)

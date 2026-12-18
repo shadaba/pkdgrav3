@@ -15,6 +15,13 @@ primary in the untruncated host potential); the satellite on a circular orbit of
 the primary (enclosed primary mass), inclined 60 degrees to the infall plane. Total momentum is zero.
 For the velocity-dependent model sigma/m at typical pair speeds: satellite centre (~2 x 30 km/s) a few
 cm^2/g, primary-satellite (~110 km/s) ~1, host-primary (~250 km/s) < 0.1 (printed).
+Options from the environment (defaults = the first Test 7 set-up):
+  INFALL_PAIR="MP:AP:CP:MS:AS:CS:DS"  primary and satellite mass (1e10 Msun), scale (kpc), cut (in a), and the
+                                      satellite's orbital radius around the primary (kpc); default 10:6:6:1:2:4.5:25
+  INFALL_ORBIT="RA:RP"                apocentre and pericentre of the pair's host orbit (kpc); default 100:30
+  INFALL_SEED=K                       realisation: object sampling seeds + 10 K, iSIDMSeed 42 + K; default 0
+  INFALL_ISO=nohost | sat             controls: the pair alone (no host, pair centre of mass at rest), or the
+                                      satellite alone; the missing objects get empty index ranges
 Writes OUTDIR/ic.std (particle order host, primary, satellite), OUTDIR/members.npz (index ranges, and for
 the primary and the satellite the 10% most bound particles at t = 0: the 'stellar' tracer), run.par.
 """
@@ -40,24 +47,28 @@ elif model.startswith('vd'): sig0, w = map(float, model[2:].split(':'))
 elif model.startswith('s'): sig0, w = float(model[1:]), 0.0
 else: sys.exit(f'unknown model {model}')
 
-OBJ = [('host', 100.0, 30.0, 10.0, 1), ('primary', 10.0, 6.0, 6.0, 2), ('satellite', 1.0, 2.0, 4.5, 3)]
+MPm, APm, CPm, MSm, ASm, CSm, DSm = map(float, os.environ.get('INFALL_PAIR', '10:6:6:1:2:4.5:25').split(':'))
+RAo, RPo = map(float, os.environ.get('INFALL_ORBIT', '100:30').split(':'))
+KSEED = int(os.environ.get('INFALL_SEED', '0')); ISO = os.environ.get('INFALL_ISO', '')
+OBJ = [('host', 100.0, 30.0, 10.0, 1), ('primary', MPm, APm, CPm, 2), ('satellite', MSm, ASm, CSm, 3)]
+keep = {'': ('host', 'primary', 'satellite'), 'nohost': ('primary', 'satellite'), 'sat': ('satellite',)}[ISO]
 def mtrunc(M, a, c): return M * c * c / (c + 1) ** 2
 def menc(M, a, r): return M * r * r / (r + a) ** 2
 
 parts, ranges, n0 = [], {}, 0
 for name, M, a, c, seed in OBJ:
-    N = int(round(mtrunc(M, a, c) / mp))
-    p, v = sample(N, M, a, c, seed)
+    N = int(round(mtrunc(M, a, c) / mp)) if name in keep else 0
+    p, v = sample(N, M, a, c, seed + 10 * KSEED) if N else (np.zeros((0, 3)), np.zeros((0, 3)))
     parts.append([p, v, M, a]); ranges[name] = (n0, n0 + N); n0 += N
 
 # host orbit of the primary: apocentre ra, pericentre rp in Phi = -M/(r+a)
 Mh, ah = 100.0, 30.0
-ra, rp = 100.0, 30.0
+ra, rp = RAo, RPo
 phi = lambda r: -Mh / (r + ah)
 vt = math.sqrt(2 * (phi(ra) - phi(rp)) / (ra**2 / rp**2 - 1))
 # satellite: circular at 20 kpc around the primary, orbit plane inclined 60 deg
-ds = 25.0; vs = math.sqrt(menc(10.0, 6.0, ds) / ds); inc = math.radians(60)
-xp, vp = np.array([ra, 0, 0]), np.array([0, vt, 0])
+ds = DSm; vs = math.sqrt(menc(MPm, APm, ds) / ds) if 'primary' in keep else 0.0; inc = math.radians(60)
+xp, vp = (np.array([ra, 0, 0]), np.array([0, vt, 0])) if 'host' in keep else (np.zeros(3), np.zeros(3))
 xs_rel = ds * np.array([1.0, 0, 0])
 vs_rel = vs * np.array([0, math.cos(inc), math.sin(inc)])
 mP = len(parts[1][0]) * mp; mS = len(parts[2][0]) * mp
@@ -72,6 +83,7 @@ vel -= vel.mean(0); pos -= pos.mean(0)          # equal masses: zero total momen
 tr = {}
 for name, (M, a) in (('primary', parts[1][2:]), ('satellite', parts[2][2:])):
     i0, i1 = ranges[name]; x = pos[i0:i1]; v = vel[i0:i1]
+    if i1 == i0: tr[name] = np.zeros(0, int); continue
     c = x.mean(0); u = v.mean(0)
     e = 0.5 * ((v - u) ** 2).sum(1) - M / (np.linalg.norm(x - c, axis=1) + a)
     tr[name] = i0 + np.argsort(e)[: (i1 - i0) // 10]
@@ -84,7 +96,7 @@ def sig(v): return sig0 if w <= 0 else sig0 / (1 + (v / w) ** 2) ** 2
 T_orb = 2 * math.pi * ra / (math.sqrt(menc(Mh, ah, ra) / ra) * VKMS) * 0.9778
 print(f'INFALL model {model}: sigma0 {sig0} cm^2/g, w {w} km/s; sigma/m at 60 / 110 / 250 km/s = '
       f'{sig(60):.3g} / {sig(110):.3g} / {sig(250):.3g}')
-print(f'INFALL N = {len(pos)} (host {ranges["host"][1]}, primary {ranges["primary"][1] - ranges["primary"][0]}, '
+print(f'INFALL seed {KSEED}, iso {ISO or "no"}; pair {MPm}:{APm}:{CPm}:{MSm}:{ASm}:{CSm}:{DSm}; N = {len(pos)} (host {ranges["host"][1]}, primary {ranges["primary"][1] - ranges["primary"][0]}, '
       f'satellite {ranges["satellite"][1] - ranges["satellite"][0]}), mp = {mp * 1e10:.3g} Msun; '
       f'primary v_t = {vt * VKMS:.1f} km/s at {ra} kpc (pericentre {rp}); satellite v_c = {vs * VKMS:.1f} km/s at {ds} kpc; '
       f'circular period at {ra} kpc {T_orb:.2f} Gyr')
@@ -116,7 +128,7 @@ dSIDMVelScale = {w}
 dSIDMTimestepKappa = 0.04
 dSIDMMaxGravSteps = 16
 nSIDMNeighbors = 32
-iSIDMSeed = 42
+iSIDMSeed = {42 + KSEED}
 ''')
     if os.environ.get('SIDM_EXTRA'): f.write(os.environ['SIDM_EXTRA'].replace('\\n', '\n') + '\n')
 if os.environ.get('INFALL_IC_ONLY'): sys.exit(0)

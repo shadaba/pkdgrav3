@@ -1,6 +1,7 @@
 #!/bin/bash
 # SIDM Test 7 (bound pair falling into a host, run_infall.py) as a chain of jobs with checkpoint restarts.
 # qsub -v RUN=<name>,MODEL=<cdm|s1|vd|...>[,MP=5e5,T=4,NSTEPS=400,NOUT=80,ETA=0.025,SOFT=0.1] infall_chain.pbs
+#   [,INFALL_PAIR=...,INFALL_ORBIT=...,INFALL_SEED=K]   (passed to run_infall.py; see its docstring)
 # Uses the binary $SIDM_ROOT/build_vdep/pkdgrav3 (built at the commit with the exact <sigma v> time step;
 # the Test 4 chain keeps $SIDM_ROOT/build). Checkpoint every 10 steps; only the newest is kept.
 # A job finds the run finished (last snapshot present) and only reruns the analysis.
@@ -16,7 +17,7 @@ R=$SIDM_ROOT/runs/infall; mkdir -p $R; cd $R
 MP=${MP:-5e5}; T=${T:-4}; NSTEPS=${NSTEPS:-400}; NOUT=${NOUT:-80}; ETA=${ETA:-0.025}
 export SIDM_SOFT=${SOFT:-0.1}
 LAST=$(printf "%s/snap.%05d" $RUN $NSTEPS)
-echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); binary $(ls -l --time-style=+%F_%T $PKD | awk '{print $6}'); run $RUN: model $MODEL, mp $MP, soft $SIDM_SOFT, eta $ETA, $T Gyr, $NSTEPS steps"
+echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); binary $(ls -l --time-style=+%F_%T $PKD | awk '{print $6}'); run $RUN: model $MODEL, mp $MP, soft $SIDM_SOFT, eta $ETA, $T Gyr, $NSTEPS steps; pair ${INFALL_PAIR:-default}, orbit ${INFALL_ORBIT:-default}, seed ${INFALL_SEED:-0}"
 if [ ! -e $LAST ]; then
   export PKD_LAUNCH="$SIDM_ROOT/pkdgrav3/tests/sidm/halo/logfilter.sh mpirun --bind-to none -np 4 $PKD -sz 7"
   export SIDM_EXTRA='iCheckInterval = 10'
