@@ -15,7 +15,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 4 Hernquist sigma/m = 50 | PASS: rho_100 rise x135 by 0.50 Gyr (x384 at 0.52, r_100 17 pc > eps), max P 0.038 (none > 0.1), max abs(dE/E0) 1.4e-4; stopped at 0.54 Gyr (deep collapse, ~17 h wall per 0.02 Gyr) (2026-12-17) | leap, `halo/halo_chain.pbs`, `test4_collapse.py` |
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
-| 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | running since 2026-12-17 (945638-40, follow-ons 945641-43) | leap, `infall/` |
+| 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | done 2026-12-18: code checks PASS; physics in History (one orbit, one realisation) | leap, `infall/` |
 
 ## History
 
@@ -420,6 +420,29 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   would need ~400 h more. Chain stopped at 0.54 Gyr (jobs 945595-97 deleted); newest checkpoint
   snap.00054.chk kept for a restart if wanted.
 - Test 7 jobs then submitted without the Test 4 dependency.
+
+### 2026-12-18: Test 7 result (jobs 945638-40, 4 Gyr each, 4 MPI ranks on one node, wall 5.5-6.8 h, 18 GB)
+- Measured by analyze_infall.py at the end of each PBS job (80 snapshots, every 0.05 Gyr), files
+  runs/infall/t7{cdm,s1,vd}.ana; energy and max P from run.log in the same jobs.
+- Code checks: |dE/E0| = 8.2e-6 (cdm) / 7.9e-6 (s1) / 7.6e-6 (vd). Max P 0.041 (s1, 27,467 sub-steps,
+  781,442 events); 0.154 (vd, 49,926 sub-steps, 258,561 events, a single sub-step above 0.1). PASS.
+  Before 0.5 Gyr the three runs agree to < 1% in orbit and bound masses (identical ICs).
+- The orbit is more destructive than intended: first pericentre 22 kpc at 0.85 Gyr, and dynamical
+  friction on the 1e11 primary (10% of the host) sinks it to the host centre by ~2.0 Gyr in all models.
+- Satellite (1e10), bound mass in units of 1e9 Msun, cdm / s1 / vd:
+  0.8 Gyr 4.06 / 3.80 / 4.04; 1.0 Gyr 2.19 / 1.71 / 2.28; 1.2 Gyr 0.72 / 0.034 / 0.76; 1.25 Gyr 0.57 / 0.0015
+  / 0.19. Disrupted (M_bound < 1% of initial) at ~1.42 / ~1.18 / ~1.28 Gyr.
+  Central density rho(<0.5 kpc) (1e7 Msun/kpc^3; cdm snapshot scatter about +-4): 1.0 Gyr 71 / 36 / 60;
+  0.75-0.85 Gyr 80-88 / 66-67 / 73-82.
+- Primary (1e11), bound mass (1e10 Msun): 1.0 Gyr 5.40 / 5.21 / 5.39; 2.0 Gyr 2.35 / 1.77 / 2.36; 2.5 Gyr
+  2.25 / 0.40 / 2.24; 3.25 Gyr 2.25 / ~0 / 2.22. After the merger the s1 primary is mixed into the host core
+  (at the host centre rho ~ 7e7 Msun/kpc^3, v ~ 200 km/s: ~3 scatters per particle per Gyr). vd stays like cdm
+  (sigma/m ~ 0.04-0.1 cm^2/g at those speeds).
+- Pair kinematics while the satellite is bound: d_PS, dv_PS, E_PS and cos(v_P, v_S) agree between models to
+  within the snapshot noise (e.g. 1.0 Gyr: dv_PS 105.6 / 100.4 / 107.2 km/s, cos 0.950 / 0.964 / 0.952). SIDM
+  changes when the pair stops being bound (earlier disruption), not the velocity correlation before that.
+- Caveats: one orbit and one realisation per model, and no isolated controls, so internal core formation is
+  not separated from evaporation by the host.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
