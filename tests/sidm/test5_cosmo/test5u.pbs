@@ -1,0 +1,22 @@
+#!/bin/bash
+# SIDM Test 5u: scattering rate in comoving runs (rate_check.py) for constant and velocity-dependent
+# sigma/m, and the velocity-dependent code path with w -> infinity against constant sigma/m.
+# 128^3 L12.5 runs of cosmo.pbs, one after the other on one node (4 MPI ranks x 7 threads):
+#   RATE_RUNS (snapshot every step; rate_check.py; the intermediate snapshots are deleted afterwards)
+#   REF_RUN W_RUNS (z = 0 only; analyze_cosmo.py with REF_RUN as the reference)
+# qsub -v PKD=<binary>,RATE_RUNS="s1m16k4u vd10w100u",REF_RUN=s1m16k4,W_RUNS=vd1w1e5 test5u.pbs
+# REF_RUN must exist already in runs/test5_cosmo (it is not rerun).
+#PBS -N sidm_t5u
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4
+#PBS -l walltime=12:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/leap_env.sh
+T=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
+for RUN in $RATE_RUNS $W_RUNS; do echo "== $RUN"; RUN=$RUN PKD=$PKD env -u PYTHONHOME bash $T/cosmo.pbs; done
+unset PYTHONHOME
+cd $SIDM_ROOT/runs/test5_cosmo
+RATE_NPROC=16 /usr/bin/time -v $SIDM_ROOT/ana/bin/python $T/rate_check.py $RATE_RUNS 2> rate_check.time
+grep -E "Elapsed|Maximum resident" rate_check.time
+for RUN in $RATE_RUNS; do ls $RUN/$RUN.[0-9][0-9][0-9][0-9][0-9] | grep -v '\.00100$' | xargs rm -f; done
+[ -n "$W_RUNS" ] && $SIDM_ROOT/ana/bin/python $T/analyze_cosmo.py $REF_RUN $W_RUNS

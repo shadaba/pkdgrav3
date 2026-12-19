@@ -14,6 +14,7 @@ struct SIDMStats {
     std::uint64_t nOpen;         // open candidate pairs still to be executed (sum over proposers)
     double fPmaxActive;          // largest pair probability evaluated by an active particle in its last step
     double dtMinActive;          // smallest SIDM time step limit among active particles
+    double dCover;               // PREPARE: sum of the SIDM steps dt (units of dDelta) of the particles due now
     SIDMStats() {}
     SIDMStats& operator+=(const SIDMStats& rhs) {
         nScatterTotal += rhs.nScatterTotal;
@@ -22,6 +23,7 @@ struct SIDMStats {
         nNotDone += rhs.nNotDone;
         fPmaxActive = std::max(fPmaxActive, rhs.fPmaxActive);
         dtMinActive = std::min(dtMinActive, rhs.dtMinActive);
+        dCover += rhs.dCover;
         return *this;
     }
 };

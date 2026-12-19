@@ -121,6 +121,7 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     in.iMode = SIDMStatsInput::PREPARE; // mark the particles that take an SIDM step now
     ServiceSIDMStats::output st;
     mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
+    const double dCoverNow = st.dCover;
     in.iMode = SIDMStatsInput::COUNT;
     ReSmooth(dTime, dDelta, SMX_SIDM_PROPOSE_GATHER, 1);
     mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
@@ -147,9 +148,13 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     }
     /* Next SIDM rung of the particles evaluated this sub-step (their velocities are final now) */
     /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
+    // Coverage: summed SIDM step of the evaluated particles, in units of dDelta; over a run it should equal
+    // N x (number of top-level steps): every particle evaluated over every interval exactly once.
+    static double dCoverTotal = 0.0;
+    dCoverTotal += dCoverNow;
     const uint64_t nEvents = (st.nScatterTotal - std::min(nScatterPrev, st.nScatterTotal)) / 2;
     nScatterPrev = st.nScatterTotal;
-    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e} kNN {} rung {}\n", st.nActive, nEvents, st.nScatterTotal / 2, nRounds,
-          st.fPmaxActive, st.dtMinActive, nKNN, uRung);
+    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e} kNN {} rung {} cover {:.6e}\n", st.nActive, nEvents,
+          st.nScatterTotal / 2, nRounds, st.fPmaxActive, st.dtMinActive, nKNN, uRung, dCoverTotal);
     if (st.fPmaxActive > 0.1) print_warning("WARNING: SIDM: max P_ij = {:.3f} > 0.1 (reduce dSIDMTimestepKappa or the time step)\n", st.fPmaxActive);
 }

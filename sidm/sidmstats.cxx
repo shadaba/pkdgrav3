@@ -17,6 +17,7 @@ int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut)
     out.nOpen = 0;
     out.nNotDone = 0;
     out.fPmaxActive = 0.0;
+    out.dCover = 0.0;
     out.dtMinActive = HUGE_VAL;
     if (!pkd->particles.present(PKD_FIELD::oSIDM)) return sizeof(output);
     for (auto& p : pkd->particles) {
@@ -49,6 +50,7 @@ int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut)
                 s.fElapsed = dtGrav / q;
                 if (bDue) s.uFlags = (s.uFlags & ~SIDM_RUNG_MASK) | (uint32_t(std::min(iRung, 63)) << SIDM_RUNG_SHIFT);
             }
+            if (bDue) out.dCover += in.bElapsed ? double(s.fElapsed) : 1.0 / double(uint64_t(1) << p.rung());
             if (bDue) s.uFlags |= SIDM_FLAG_DUE;
             else s.uFlags &= ~SIDM_FLAG_DUE;
         }
