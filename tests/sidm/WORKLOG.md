@@ -15,6 +15,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 4 Hernquist sigma/m = 50 | PASS: rho_100 rise x135 by 0.50 Gyr (x384 at 0.52, r_100 17 pc > eps), max P 0.038 (none > 0.1), max abs(dE/E0) 1.4e-4; stopped at 0.54 Gyr (deep collapse, ~17 h wall per 0.02 Gyr) (2026-12-17) | leap, `halo/halo_chain.pbs`, `test4_collapse.py` |
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
+| 5u comoving scattering rate vs independent prediction (units, scale factors), constant and v-dependent sigma/m; v-dependent 128^3 cosmo run | Mac 64^3 sigma/m = 10 PASS (0.99-1.00 for z < 1.4, 0.94-0.95 for z 12-1.4, coverage +0.8%); leap 128^3 submitted 2026-12-20 | Mac + leap, `test5_cosmo/rate_check.py`, `test5u.pbs` |
 | 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | done 2026-12-18: code checks PASS; physics in History (one orbit, one realisation) | leap, `infall/` |
 | 7f follow-up v1 (satellite 5e9 at 12 kpc in a 3e10 primary): satellite merges into the primary by ~1 Gyr, before host pericentre; full runs finishing for seed statistics | 945644-49, 945704/08/71; controls 2-3 deleted | leap, `infall/` |
 | 7g follow-up v2: satellite 2e9 at 15 kpc, host orbit 100/40 kpc, mp 2.5e5, 3 seeds x cdm/s1/vd + controls | being submitted 2026-12-18 | leap, `infall/` |
@@ -483,6 +484,38 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   is ~12.5 kpc < 15 kpc, so the host should strip the satellite from the primary at the first pericentre
   (~0.9 Gyr), the regime the velocity-correlation question is about. mp 2.5e5 Msun (satellite ~5,500
   particles, host 3.3e6).
+
+### 2026-12-20: Test 5u, scattering rate in comoving runs (finalising the single-node tests)
+- Question: are the cosmological unit conversions (sigma/m in cm^2/g, w in km/s) and the scale factors
+  (peculiar velocity v/a, physical kernel density 1/a^3) right at every redshift? Tests 5/6 checked
+  P(k) and halo cores, not the rate itself.
+- tests/sidm/test5_cosmo/rate_check.py: predicts the expected events per unit time from each snapshot,
+  R = sum_i sum_j 1/2 m sigma(v_ij) v_ij W(r_ij, h_i) / a^3 over the 32 nearest neighbours (the sum the
+  code's pair probabilities add up to), with units derived independently from the convention G = 1,
+  rho_crit = 1, box = 1 (checked N m = Omega_m to 5 digits), and compares with the events logged by the
+  code over the same steps.
+- New diagnostic (sidm/sidmstats, sidm/msr_sidm): 'cover' in the SIDM log line = cumulative summed SIDM
+  step dt of the evaluated particles (units of dDelta). Over a run it should be N x nSteps.
+- Mac, 64^3 L12.5, sigma/m = 10, 40 steps (fixed-time-step comparisons below at -sz 4/8):
+  single snapshots every 10 steps gave measured/predicted 0.77 at z = 1.88 but 0.96-1.01 at z <= 0.77,
+  with and without thinning (dSIDMMaxGravSteps 16 / 1) and with and without bSIDMSyncVel (0.73 / 0.80).
+  Tracked down: (1) a restart from the z = 1.88 snapshot with 34x shorter steps measured 1.00 +- 0.04
+  (after excluding a burst at the first step after a restart) and with the long steps 0.75; (2) a run with
+  a snapshot at every step showed the predicted rate jumping by 20-50% between consecutive steps at z > 1.4
+  (1.01e6 -> 1.56e6 -> 1.17e6 at steps 9-11), while the code's per-step rate is smooth. The z = 1.88
+  snapshot caught a short spike (core passages in mergers); a single snapshot is not a fair sample of the
+  rate there. Coverage (summed SIDM steps / N) = 24.19 for 24 steps (+0.8%): no lost time.
+  rate_check.py therefore integrates the prediction over every-step snapshots in blocks of steps.
+  Result (no thinning, 24 steps, every-step outputs): steps 1-13 (z 12-1.4) 0.947 +- 0.004, steps 13-24
+  (z 1.4-0.54) 0.995 +- 0.003. PASS (|r - 1| < 3 sigma + 5%). The ~5% deficit at z > 1.4 is within the
+  tolerance but noted.
+- Thinning vs none, same 40 steps: total events 339,639 (cap 16) vs 328,787 (cap 1); different
+  realisations, so not a bias measurement.
+- leap (binary build_cov at 3fee2a97; the infall jobs keep build_vdep): test5u.pbs runs s1m16k4u and
+  vd10w100u (128^3, snapshot every step, rate_check.py with 16 processes, then the intermediate snapshots
+  are deleted) and vd1w1e5 (velocity-dependent code path with w -> infinity, compared with the existing
+  s1m16k4 by analyze_cosmo.py); pair.pbs runs cdm_r3 + vd10w100 on one node for P(k), halo cores and
+  the overhead of sigma/m = 10 / (1 + v^2/100^2)^2.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
