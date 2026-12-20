@@ -18,7 +18,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 5u comoving scattering rate vs independent prediction (units, scale factors), constant and v-dependent sigma/m; v-dependent 128^3 cosmo run | PASS (2026-12-20): 128^3 measured/predicted 0.993-1.015 in every 10-step block z = 22-0, sigma/m = 1 and sigma0 = 10, w = 100 km/s; coverage +0.25%; w -> inf reproduces sigma/m = 1 (P(k) 5.5e-5, events +0.5%); vd10w100 vs CDM P(k) 1.3e-4, overhead +26.6% | leap, `test5_cosmo/rate_check.py`, `test5u.pbs`, `pair.pbs` |
 | 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | done 2026-12-18: code checks PASS; physics in History (one orbit, one realisation) | leap, `infall/` |
 | 7f follow-up v1 (satellite 5e9 at 12 kpc in a 3e10 primary): satellite merges into the primary by ~1 Gyr, before host pericentre; full runs finishing for seed statistics | 945644-49, 945704/08/71; controls 2-3 deleted | leap, `infall/` |
-| 7g follow-up v2: satellite 2e9 at 15 kpc, host orbit 100/40 kpc, mp 2.5e5, 3 seeds x cdm/s1/vd + controls | being submitted 2026-12-18 | leap, `infall/` |
+| 7g follow-up v2: satellite 2e9 at 15 kpc, host orbit 100/40 kpc, mp 2.5e5, 3 seeds x cdm/s1/vd + controls | done 2026-12-20: all 27 runs; code checks PASS; results in History | leap, `infall/` |
 
 ## History
 
@@ -534,6 +534,33 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   (PASS); M(<2, 4, 8 eps) ratio 0.936 / 0.994 / 1.005 (small cores: sigma/m ~ 1-4 cm^2/g at the 100-300 km/s
   of the 10 largest halos); 4,425 SIDM sub-steps, max P 0.112 in 1 sub-step (> 0.1), 159,197 events.
 - Disk: the intermediate snapshots were deleted (83 MB left per run).
+
+### 2026-12-20: Test 7 follow-up v2 result (3 seeds per model; full runs, no-host and satellite-only controls)
+- Measured by analyze_infall.py at the end of each PBS job (RUN/infall_ana.npz), copied to the Mac and
+  combined with summarize_infall.py; values are mean +- standard deviation over the 3 seeds (error of the
+  mean = sd / sqrt 3).
+- Code checks (full runs): |dE/E0| 3.6e-6 - 1.0e-5; max P 0.042-0.060, no sub-step > 0.1.
+- The satellite is not stripped from the primary at the host pericentres; it sinks in the primary and is
+  destroyed there. Destruction time (bound mass < 1% of initial), Gyr: cdm 2.52 +- 0.03, s1 2.38 +- 0.03,
+  vd 2.65 +- 0.09; without the host 2.90 +- 0.15 / 2.83 +- 0.12 / 3.12 +- 0.06. The host's tides bring it
+  forward by ~0.4 Gyr in every model; sigma/m = 1 by a further ~0.13 Gyr; the v-dependent model delays it
+  by ~0.13 Gyr.
+- Satellite bound mass at 1.5 Gyr (1e9 Msun): 0.450 +- 0.029 / 0.398 +- 0.018 / 0.394 +- 0.020.
+  Satellite central density rho(<0.5 kpc) at 1.0 Gyr (1e7 Msun/kpc^3): 30.7 +- 1.4 / 29.3 +- 2.1 / 35.0 +- 2.6.
+  Satellite alone, 2 -> 5 Gyr: 37.7 -> 39.3 (cdm), 42.0 -> 50.3 (s1), 45.4 -> 55.5 (vd): SIDM satellites
+  contract (start of gravothermal collapse; vd ~17 cm^2/g at the satellite's ~40 km/s), and the denser vd
+  core survives the tides longer.
+- Primary bound mass at 5 Gyr (1e10 Msun): cdm 0.530 +- 0.009, s1 0.344 +- 0.010 (-35%), vd 0.545 +- 0.004.
+  Without the host all three keep 2.19-2.20: the extra loss in s1 comes from the host (stripping of a cored
+  primary plus scattering on host particles), not from self-interaction alone.
+- Pair kinematics while the satellite is bound: cos(v_P, v_S) of the tracers at 1.0 Gyr 0.965 / 0.967 /
+  0.971 (+- 0.003); at 1.5 Gyr 0.69 +- 0.06 / 0.80 +- 0.03 / 0.89 +- 0.02 with dv 105 +- 9 / 83 +- 1 /
+  59 +- 4 km/s at similar separations (5.2-5.8 kpc): different orbital phases of the sinking satellite,
+  not a separation of the pair. After destruction the satellite's most bound tracers (10% most bound at
+  t = 0) lie at median 8.6 +- 4.9 (cdm), 32.5 +- 2.2 (s1), 29.0 +- 3.2 (vd) kpc from the primary centre at
+  5 Gyr, with dv 59 / 101 / 90 km/s: SIDM leaves the satellite's debris more spread out.
+- Not tested by this set-up: a satellite pulled off the primary and moving freely (needs a wider
+  satellite orbit or a closer host passage).
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
