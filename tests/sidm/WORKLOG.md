@@ -15,7 +15,7 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 | 4 Hernquist sigma/m = 50 | PASS: rho_100 rise x135 by 0.50 Gyr (x384 at 0.52, r_100 17 pc > eps), max P 0.038 (none > 0.1), max abs(dE/E0) 1.4e-4; stopped at 0.54 Gyr (deep collapse, ~17 h wall per 0.02 Gyr) (2026-12-17) | leap, `halo/halo_chain.pbs`, `test4_collapse.py` |
 | 5 128^3 L12.5 cosmo, P(k) < 1%, overhead <= 25% | sigma/m = 1: PASS (P(k) 3.3e-4, +23.5% same-node pair, 2026-12-16; earlier 2.9e-4, +24.9% with d5bfcbe7: thinning, cap 16, kappa 0.04, scatter after gravity with synced velocities, 2026-12-10) | leap, `test5_cosmo/` |
 | 6 256^3 L100 cosmo, sigma/m = 1 | P(k) 1.4e-3 PASS; overhead +31.7% (kappa 0.04); cores ~0.35 M(<16 kpc/h) | leap, `test6_l100/` |
-| 5u comoving scattering rate vs independent prediction (units, scale factors), constant and v-dependent sigma/m; v-dependent 128^3 cosmo run | Mac 64^3 sigma/m = 10 PASS (0.99-1.00 for z < 1.4, 0.94-0.95 for z 12-1.4, coverage +0.8%); leap 128^3 submitted 2026-12-20 | Mac + leap, `test5_cosmo/rate_check.py`, `test5u.pbs` |
+| 5u comoving scattering rate vs independent prediction (units, scale factors), constant and v-dependent sigma/m; v-dependent 128^3 cosmo run | PASS (2026-12-20): 128^3 measured/predicted 0.993-1.015 in every 10-step block z = 22-0, sigma/m = 1 and sigma0 = 10, w = 100 km/s; coverage +0.25%; w -> inf reproduces sigma/m = 1 (P(k) 5.5e-5, events +0.5%); vd10w100 vs CDM P(k) 1.3e-4, overhead +26.6% | leap, `test5_cosmo/rate_check.py`, `test5u.pbs`, `pair.pbs` |
 | 7 infall of a bound pair (primary 1e11 + satellite 1e10) into a 1e12 host: CDM / sigma/m = 1 / v-dependent (70 cm^2/g, w = 40 km/s) | done 2026-12-18: code checks PASS; physics in History (one orbit, one realisation) | leap, `infall/` |
 | 7f follow-up v1 (satellite 5e9 at 12 kpc in a 3e10 primary): satellite merges into the primary by ~1 Gyr, before host pericentre; full runs finishing for seed statistics | 945644-49, 945704/08/71; controls 2-3 deleted | leap, `infall/` |
 | 7g follow-up v2: satellite 2e9 at 15 kpc, host orbit 100/40 kpc, mp 2.5e5, 3 seeds x cdm/s1/vd + controls | being submitted 2026-12-18 | leap, `infall/` |
@@ -516,6 +516,24 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   are deleted) and vd1w1e5 (velocity-dependent code path with w -> infinity, compared with the existing
   s1m16k4 by analyze_cosmo.py); pair.pbs runs cdm_r3 + vd10w100 on one node for P(k), halo cores and
   the overhead of sigma/m = 10 / (1 + v^2/100^2)^2.
+
+### 2026-12-20: Test 5u result on leap (128^3 L12.5, binary build_cov at 3fee2a97)
+- test5u.pbs (946024; one node, runs one after the other): s1m16k4u 35.5 min, vd10w100u 36.5 min (both with
+  a snapshot every step), vd1w1e5 32.5 min; rate_check.py with 16 processes 7.6 min, 0.6 GB.
+- Measured / predicted events per 10-step block (z = 22 -> 0), sigma/m = 1: 0.9985, 0.9961, 1.0016, 0.9956,
+  1.0068, 1.0123, 1.0050, 0.9973, 0.9967, 0.9933 (+- 0.5-0.8%); sigma0 = 10 cm^2/g, w = 100 km/s: 0.9936,
+  0.9975, 0.9930, 1.0042, 1.0018, 1.0009, 1.0150, 0.9924, 1.0067, 0.9942 (+- 0.7-1.1%). All PASS; no
+  redshift trend (the -5% at z > 1.4 in the 64^3 sigma/m = 10 Mac run does not appear at 128^3).
+  Coverage 100.24 / 100.25 for 100 steps. N m = 0.32000 = Omega_m. Units and scale factors confirmed for
+  constant and velocity-dependent cross-sections at all redshifts.
+- vd1w1e5 (velocity-dependent path, w = 1e5 km/s) vs s1m16k4 (constant, same ICs and seed): P(k) max
+  |r - 1| (k < 1 h/Mpc) 5.5e-5; total events 325,388 vs 323,887 (+0.46%; s1m16k4u, the same run with
+  every-step outputs, 324,601); mean M(<2, 4, 8 eps) ratio over the 10 largest halos 1.008 / 1.063 / 1.025
+  (chaotic divergence once single events differ; same order as the run-to-run differences of Test 5).
+- pair.pbs (946032, same node): cdm_r3 26.2 min, vd10w100 33.2 min = +26.6%; P(k) max |r - 1| 1.31e-4
+  (PASS); M(<2, 4, 8 eps) ratio 0.936 / 0.994 / 1.005 (small cores: sigma/m ~ 1-4 cm^2/g at the 100-300 km/s
+  of the 10 largest halos); 4,425 SIDM sub-steps, max P 0.112 in 1 sub-step (> 0.1), 159,197 events.
+- Disk: the intermediate snapshots were deleted (83 MB left per run).
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
