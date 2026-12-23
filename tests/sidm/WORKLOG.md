@@ -706,6 +706,22 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   -0.18 at 1.5-2 Rvir (infall; velocity convention right); sigma_r/Vmax 0.55-0.71, beta 0.09 -> 0.24; NFW rs within
   7% of Rockstar's (184 halos with >= 3000 particles).
 
+### 2026-12-24 (night): pipeline test PASS; placement ruled out
+- Pipeline 256^3 L200 (1802863, compute-1-7, 32 cores, 2 ranks x 16 threads; run-manager-sidm 202b10e, SIDM install
+  5e418aae; every stage's job script in turn): CDM and SIDM twin (same seed, integer positions, pair-probability bound
+  0.1) all 8 stages rc 0 each: sim 9018 / 12083 s (+34%), rockstar 143 / 144 s, ctrees 29 / 31 s, vahc 206 / 207 s,
+  dprof 39 / 41 s, fits 14 / 15 s, parquet 3 / 3 s, verify PASS. SIDM max P 0.046, no sub-step split. Twin profiles
+  z = 0: 722 of 735 CDM halos matched; SIDM/CDM density 0.98-1.05 outside 0.06 Rvir, 0.90 at 0.03-0.06, 0.74 at
+  0.01-0.03; median r1 0.13 Rvir = r_conv 0.134 Rvir (this resolution: a pipeline test, not a physics test). Snapshots
+  without halos above DPROF_NMIN give empty profile files (no error).
+- numa128 (1802866, compute-1-11): ranks pinned to one socket (taskset, memory 100% local: N1 2.05-2.14 GB, N0 0.00):
+  CDM 274 Gflop/s idle 10.0%; SIDM 209 Gflop/s idle 25.1%, slowest thread t1 in 100/101 rung-0 steps. Unpinned: SIDM
+  213 / 23.6%, CDM 269 / 10.6%. One rank per socket (each 99% local): SIDM 212 / 22.7%, t1. Not placement.
+  /usr/bin/time: minor page faults 3.5-25 M without relation to slow/fast; system time ~37% of CPU in every run (CDM
+  too: MDL's waiting loops). SIDM's slow gravity: deterministic, one thread (t1), only the 96-B SIDM layout (integer
+  positions + acceleration); 88-B SIDM (no acceleration) and 112-B SIDM (doubles) fast. layout3 (1802877): SIDM 104 B,
+  SIDM without acceleration at 96 B, one rank x 18 threads.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
