@@ -1,0 +1,41 @@
+#!/bin/bash
+# CDM and SIDM side by side: Test 5 128^3 L12.5 (integer positions) CDM and s1m16k4 at the same time on one node, each
+# 2 ranks x 8 threads confined (taskset) to its own set of 16 CPUs, so that both see the same background load. Then
+# again with the CPU sets swapped. The 32 most idle CPUs at the start are split into sets A and B with the same
+# number of CPUs from each socket (0-31, 32-63). Compares rung-0 gravity (same work) call by call: summ below.
+#PBS -N sidm_side128
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4:mem=24gb
+#PBS -l walltime=3:00:00
+#PBS -j oe
+E=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $E
+source $SIDM_ROOT/pkdgrav3/tests/sidm/swarm/threadsched.sh
+PKD=${PKD:-$SIDM_ROOT/build_swarm_fix/pkdgrav3}
+C=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
+B=$SIDM_ROOT/runs_swarm/test5_side
+I='bMemIntegerPosition = True'
+CPUS=$(idle_cpus 32)
+A=$(echo $CPUS | tr , '\n' | sort -n | awk '{ s = ($1 >= 32); if (n[s]++ % 2 == 0) printf "%s%s", (a++ ? "," : ""), $1 } END { print "" }')
+Bs=$(echo $CPUS | tr , '\n' | sort -n | awk '{ s = ($1 >= 32); if (n[s]++ % 2 == 1) printf "%s%s", (b++ ? "," : ""), $1 } END { print "" }')
+echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1); binary $PKD"
+echo "set A: $A"; echo "set B: $Bs"
+go() {   # round run cpus
+  local x=$1 r=$2 set=$3 t0=$(date +%s)
+  ENV_SH=$E PKD=$PKD RUNS_DIR=$B/$x RUN=$r NP=2 SZ=8 EXTRA="$I" LAUNCH="taskset -c $set" bash $C/cosmo.pbs > /dev/null 2>&1
+  echo "round $x $r on $( [ "$set" = "$A" ] && echo A || echo B): wall $(( $(date +%s) - t0 )) s"
+}
+go 1 cdm "$A" & go 1 s1m16k4 "$Bs" & wait
+go 2 cdm "$Bs" & go 2 s1m16k4 "$A" & wait
+# rung-0 gravity, call by call (identical work): time ratio SIDM / CDM in 5 blocks of steps, and the thread stats
+for x in 1 2; do
+  for r in cdm s1m16k4; do
+    awk '/Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) } r0 && /Gravity Calculated, Wallclock/ { split($0, v, /Wallclock: | secs, Gflops:|, Total Gflop:/); t = v[2]; g = v[4] }
+         r0 && /% computing/ { print t, g, $4, $6, $8 }' $B/$x/$r/run.log > $B/$x/$r.g0
+  done
+  echo "round $x (rung 0: SIDM / CDM time; computing max, avg %):"
+  paste $B/$x/cdm.g0 $B/$x/s1m16k4.g0 | awk '{ b = int((NR - 1) / 21); tc[b] += $1; ts[b] += $6; gc += $2; gs += $7; cm += $3; ca += $5; sm += $8; sa += $10; n++ }
+    END { for (k = 0; k < 5; k++) printf "  calls %3d-%3d: CDM %6.1f s SIDM %6.1f s ratio %.3f\n", 21 * k + 1, 21 * k + 21, tc[k], ts[k], ts[k] / tc[k];
+          for (k = 0; k < 5; k++) { TC += tc[k]; TS += ts[k] }
+          printf "  all %d calls: CDM %.1f s SIDM %.1f s ratio %.3f; Gflop SIDM / CDM %.4f; computing max/avg CDM %.1f/%.1f SIDM %.1f/%.1f\n", n, TC, TS, TS / TC, gs / gc, cm / n, ca / n, sm / n, sa / n }'
+done
