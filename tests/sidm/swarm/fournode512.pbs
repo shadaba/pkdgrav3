@@ -7,7 +7,8 @@
 # multi-node stability, events and max P are measured here; P(k) against the 256^3 L25 run afterwards.
 #PBS -N sidm_swarm_512
 #PBS -q workq
-#PBS -l select=4:ncpus=12:mpiprocs=1:mem=100gb
+# mem: 256^3 on 4 ranks peaked at 2.7 GB per rank (/usr/bin/time), so <= 22 GB per rank at 512^3 plus SIDM arrays
+#PBS -l select=4:ncpus=12:mpiprocs=1:mem=60gb
 #PBS -l walltime=60:00:00
 #PBS -j oe
 export ENV_SH=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
