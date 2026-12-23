@@ -36,7 +36,8 @@ def snapshot(d):
 def fof_halos(x, nhalo=10, b=0.2):
     """Periodic friends-of-friends in box units [-0.5, 0.5); returns (centre of mass, N) of the nhalo largest groups."""
     n = len(x); ll = b / round(n ** (1 / 3))
-    tree = cKDTree(x + 0.5, boxsize=1.0)
+    xb = np.mod(x + 0.5, 1.0); xb[xb >= 1.0] = 0.0   # float positions can sit exactly at +0.5
+    tree = cKDTree(xb, boxsize=1.0)
     pairs = tree.query_pairs(ll, output_type='ndarray')
     graph = coo_matrix((np.ones(len(pairs), dtype=np.int8), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
     _, lab = connected_components(graph, directed=False)

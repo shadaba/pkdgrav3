@@ -1,0 +1,12 @@
+#!/bin/bash
+# Analysis of the 256^3 L25 two-node pair (swarm/twonode256.pbs): P(k), halo cores, overhead (analyze_cosmo.py)
+#PBS -N sidm_ana256
+#PBS -q workq
+#PBS -l select=1:ncpus=4:mem=40gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+unset PYTHONHOME
+cd $SIDM_ROOT/runs_swarm/test5_256
+TEST5_L=25 /usr/bin/time -v $SIDM_ROOT/ana/bin/python $SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo/analyze_cosmo.py cdm s1m16k4 2> ana_time.log
+grep -E "Elapsed|Maximum resident" ana_time.log

@@ -9,6 +9,7 @@
 #PBS -q workq
 # mem: 256^3 on 4 ranks peaked at 2.7 GB per rank (/usr/bin/time), so <= 22 GB per rank at 512^3 plus SIDM arrays
 #PBS -l select=4:ncpus=12:mpiprocs=1:mem=60gb
+#PBS -l place=scatter
 #PBS -l walltime=60:00:00
 #PBS -j oe
 export ENV_SH=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
