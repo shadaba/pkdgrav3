@@ -1,0 +1,24 @@
+#!/bin/bash
+# SIDM on swarm: 512^3 in L = 50 Mpc/h on four nodes (user approval 2026-12-23 for one 512^3 SIDM run).
+# Test 5 set-up (cdm128.par) with 64x the volume at the same particle mass and comoving softening, z = 99 -> 0
+# in 100 steps, sigma/m = 1 cm^2/g, dSIDMMaxGravSteps 16, kappa 0.04 (model s1m16k4).
+# 4 ranks, 1 per node (as the production runs), x 11 threads on 4 x 12 cores: 48 cores, which fits beside the
+# production runs in the 310-CPU user limit. No CDM run at this size (not approved); cost, memory,
+# multi-node stability, events and max P are measured here; P(k) against the 256^3 L25 run afterwards.
+#PBS -N sidm_swarm_512
+#PBS -q workq
+#PBS -l select=4:ncpus=12:mpiprocs=1:mem=100gb
+#PBS -l walltime=60:00:00
+#PBS -j oe
+export ENV_SH=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $ENV_SH
+T=$SIDM_ROOT/pkdgrav3/tests/sidm
+echo "nodes: $(sort -u $PBS_NODEFILE | tr '\n' ' '); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD)"
+export RUNS_DIR=$SIDM_ROOT/runs_swarm/test5_512 NP=4 SZ=11 SIDM_PPN=1
+export EXTRA='nGrid = 512; dBoxSize = 50.0; dSoft = 3.90625e-5; nGridPk = 512'
+mkdir -p $RUNS_DIR
+RUN=s1m16k4 env -u PYTHONHOME bash $T/test5_cosmo/cosmo.pbs
+R=$RUNS_DIR/s1m16k4
+grep -m1 "^N:" $R/run.log
+echo "s1m16k4: total SIDM events $(grep '^SIDM: active' $R/run.log | tail -1 | sed 's/.*(total \([0-9]*\)).*/\1/')"
+ls -l $R | tail -n +2 | awk '{s+=$5} END{print "output", s/1e9, "GB"}'

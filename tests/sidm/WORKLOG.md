@@ -605,6 +605,11 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - Next: swarm/twonode256.pbs, 256^3 L = 25 Mpc/h (same particle mass and softening as Test 5) cdm + s1m16k4 on
   2 x 24 cores. analyze_cosmo.py takes TEST5_L. cosmo.pbs EXTRA holds several assignments separated by ';'.
 
+- User approval (2026-12-23) for a 512^3 SIDM run on several nodes: swarm/fournode512.pbs, 512^3 L = 50 Mpc/h
+  s1m16k4 (same particle mass and softening as Test 5), 4 nodes x 12 cores, 1 rank per node x 11 threads.
+  Expected ~20 h, scaled from the 256^3 L25 cdm on 2 x 24 cores (~1.75 h, about 6.5x the 128^3 run for 8x the
+  particles) times 8 and +38% for SIDM. Queued behind the 256^3 job (user CPU limit).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
