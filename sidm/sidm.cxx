@@ -121,12 +121,15 @@ static void sidmInitRound1(PKD pkd, void* pIn) {
 ** has just been evaluated passes its fresh value to its neighbours: fDtSIDM_Q <= 2 fDtSIDM_P (the
 ** factor 2 leaves the scatter of the density estimates between neighbours alone).
 */
+/* Only neighbours that are not active this sub-step take hints: an active one sets its own fresh fDtSIDM in
+** this pass (an assignment), and a hint from another thread can be combined into it before or after that
+** assignment, so the result would depend on timing (runs not reproducible). */
 static void sidmHintNeighbours(PKD pkd, const sidmParams& S, particleStore::ParticleReference& P, int nSmooth, NN* nnList) {
     if (!S.bElapsed) return;
     const float fHint = 2.0f * P.sidm().fDtSIDM;
     for (int i = 0; i < nSmooth; ++i) {
         auto Q = pkd->particles[nnList[i].pPart];
-        if (!Q.is_dark()) continue;
+        if (!Q.is_dark() || sidmActive(Q)) continue;
         auto& qs = Q.sidm();
         if (fHint < qs.fDtSIDM) qs.fDtSIDM = fHint;
     }
