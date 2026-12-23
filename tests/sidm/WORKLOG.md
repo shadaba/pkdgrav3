@@ -580,6 +580,19 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   production runs of 128 cores each): Test 1 on 1/2/4 ranks (bitwise), Test 5 cdm + s1m16k4 (P(k), cores,
   overhead), Test 5u rate check, and P(k) against leap's runs of the same ICs.
 
+- Smoke test result (1802834, compute-1-6, Xeon Platinum 8358; binary 00cc0243; the node was shared with another
+  job's 16 cores):
+  - Test 1 on 1/2/4 ranks: PASS (N_scat 16422 vs 16384 +- 128; |dP| 2e-10, |dE|/E0 1.3e-10); nScatter and
+    velocities bitwise identical across rank counts.
+  - Test 5 128^3: cdm 14.6 min, s1m16k4 20.2 min (overhead +38.7%; on leap +26 to +32%, so this is to watch);
+    P(k) SIDM/CDM 4.6e-4 PASS; M(<2,4,8 eps) 0.541/0.683/0.894; max P 0.099; RSS 2.5-2.6 GB.
+  - Test 5u rate check (s1m16k4u): 10 blocks 0.986-1.004, each within 3 sigma + 5%: PASS; coverage +0.26%.
+  - Cross-machine against leap (same ICs): cdm P(k) 4.0e-5, cores 1.000/1.014/1.013; s1m16k4 P(k) 1.4e-4,
+    cores 1.012/1.013/1.016 (run-to-run scatter of the same order as leap's repeat runs).
+- Next: tests/sidm/swarm/twonode.pbs: 2 nodes x 24 cores. Test 1 on 2 ranks (1 per node) and 4 (2 per node),
+  bitwise against the single-node run; Test 5 cdm + s1m16k4 on 4 ranks over 2 nodes against the 1-node runs.
+  swarm_env.sh: SIDM_PPN=<ranks per node> adds --hostfile $PBS_NODEFILE --map-by ppr:N:node.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).

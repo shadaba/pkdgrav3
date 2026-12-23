@@ -14,3 +14,5 @@ export UCX_TLS=${UCX_TLS:-^cuda}
 # multi-node: mpirun starts its daemons with ssh, without conda's library path (conda's OpenSSL breaks /usr/bin/ssh)
 export MPIRUN_ARGS="--prefix $CONDA_PREFIX -x PATH -x LD_LIBRARY_PATH -x PYTHONHOME -x UCX_TLS --prtemca plm_ssh_agent $SWARM_PROD/ssh_noconda"
 export PKDGRAV3=$SIDM_ROOT/build_swarm/pkdgrav3
+# several nodes: SIDM_PPN=<ranks per node> places the ranks from $PBS_NODEFILE (as the production job_sim.pbs)
+[ -n "${SIDM_PPN:-}" ] && [ -n "${PBS_NODEFILE:-}" ] && MPIRUN_ARGS="$MPIRUN_ARGS --hostfile $PBS_NODEFILE --map-by ppr:$SIDM_PPN:node"

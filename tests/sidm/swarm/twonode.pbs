@@ -1,0 +1,36 @@
+#!/bin/bash
+# SIDM on swarm, first runs on two nodes (2 x 24 cores; fits beside the production runs in the 310-CPU user limit).
+# Reference: the single-node runs of swarm/smoke.pbs (same binary, same ICs).
+#  1. Test 1 (uniform box 32^3, 500 steps) on 2 ranks (1 per node) and 4 ranks (2 per node): bitwise identical
+#     nScatter and velocities to the single-node 1-rank run
+#  2. Test 5 128^3 L12.5 cdm and s1m16k4 on 4 ranks (2 per node) x 10 threads: P(k) and halo cores against the
+#     single-node runs, wall time
+#PBS -N sidm_swarm_2node
+#PBS -q workq
+#PBS -l select=2:ncpus=24:mpiprocs=2
+#PBS -l walltime=04:00:00
+#PBS -j oe
+export ENV_SH=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $ENV_SH
+T=$SIDM_ROOT/pkdgrav3/tests/sidm
+ANA=$SIDM_ROOT/ana/bin/python
+S=$SIDM_ROOT/runs_swarm
+echo "nodes: $(sort -u $PBS_NODEFILE | tr '\n' ' '); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); binary $(ls -l --time-style=+%F_%T $PKDGRAV3 | awk '{print $6}')"
+R=$S/test1_2node; rm -rf $R; mkdir -p $R; cd $R
+ln -s $S/test1_box/np1 np1
+for ppn in 1 2; do np=$((2*ppn))
+  timeout 900 mpirun $MPIRUN_ARGS --hostfile $PBS_NODEFILE --map-by ppr:$ppn:node --bind-to none -np $np \
+      $PKDGRAV3 -sz $((20/ppn-1)) $T/test1_box/test_box.py n2np$np 32 500 0.002 > n2np$np.log 2>&1
+  echo "2 nodes np=$np exit=$?"; grep -E "TEST1 (N =|RESULT)" n2np$np.log
+done
+(unset PYTHONHOME; $ANA $T/compare_npz.py test1 np1 n2np2 n2np4)
+export RUNS_DIR=$S/test5_2node NP=4 SZ=10 SIDM_PPN=2
+mkdir -p $RUNS_DIR
+for RUN in cdm s1m16k4; do echo "== $RUN"; RUN=$RUN env -u PYTHONHOME bash $T/test5_cosmo/cosmo.pbs; done
+unset PYTHONHOME
+cd $RUNS_DIR
+$ANA $T/test5_cosmo/analyze_cosmo.py cdm s1m16k4
+echo "== 2 nodes against 1 node (swarm/smoke.pbs)"
+$ANA $T/test5_cosmo/analyze_cosmo.py $S/test5_cosmo/cdm $RUNS_DIR/cdm 2>&1 | grep -E "P\(k\)|M\(<r\)"
+$ANA $T/test5_cosmo/analyze_cosmo.py $S/test5_cosmo/s1m16k4 $RUNS_DIR/s1m16k4 2>&1 | grep -E "P\(k\)|M\(<r\)"
+for d in $S/test5_cosmo/s1m16k4 $RUNS_DIR/s1m16k4; do echo "$d: total SIDM events $(grep '^SIDM: active' $d/run.log | tail -1 | sed 's/.*(total \([0-9]*\)).*/\1/')"; done
