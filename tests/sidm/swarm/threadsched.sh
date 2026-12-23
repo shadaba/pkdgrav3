@@ -35,7 +35,10 @@ sample() {   # OUT NSAMP
   : > $out
   echo "# $(date +%T) $(hostname); SMT siblings of cpu0: $(cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list)" >> $out
   for p in $(ranks); do echo "rank $p $(rank_of $p) busy $(busy_threads $p)" >> $out; done
-  snap() { for p in $(ranks); do for t in /proc/$p/task/[0-9]*; do echo "sched$1 $p ${t##*/} $(cat $t/schedstat 2>/dev/null)"; done; done >> $out; }
+  snap() { for p in $(ranks); do for t in /proc/$p/task/[0-9]*; do echo "sched$1 $p ${t##*/} $(cat $t/schedstat 2>/dev/null)"
+      awk -v n=$1 -v p=$p -v t=${t##*/} '{ s = $0; sub(/^.*\) /, "", s); split(s, a, " "); print "stat" n, p, t, a[8], a[10], a[12], a[13] }' $t/stat 2>/dev/null
+      awk -v n=$1 -v p=$p -v t=${t##*/} '/^voluntary_ctxt_switches/ { v = $2 } /^nonvoluntary_ctxt_switches/ { print "csw" n, p, t, v, $2 }' $t/status 2>/dev/null
+    done; done >> $out; }
   echo "time0 $(date +%s%N)" >> $out; snap 0
   for k in $(seq $2); do
     awk -v k=$k 'FNR == 1 { f = FILENAME; sub(/\/stat$/, "", f); n = split(f, q, "/") }
@@ -57,6 +60,8 @@ sample_summary() {   # OUT: per busy thread: rank, role (mpi, w<i> = worker i of
         nwr[$2] = wi }
     $1 == "time0" { t0 = $2 } $1 == "time1" { t1 = $2 }
     $1 == "sched0" { r0[$3] = $4; w0[$3] = $5 } $1 == "sched1" { r1[$3] = $4; w1[$3] = $5 }
+    $1 == "stat0" { mf0[$3] = $4; ut0[$3] = $6; st0[$3] = $7 } $1 == "stat1" { mf1[$3] = $4; ut1[$3] = $6; st1[$3] = $7; hs = 1 }
+    $1 == "csw0" { iv0[$3] = $5 } $1 == "csw1" { iv1[$3] = $5 }
     $1 == "run" && $6 != "awk" { who[$2 " " $5] = who[$2 " " $5] " " $4 ":" $6 }   # awk: this sampler
     $1 == "mhz" { mhz[$2 " " $3] = $4 }
     $1 == "cpu" { on[$4 " " $2] = $5; seen[$4] = seen[$4] (index(seen[$4], "," $5 ",") ? "" : "," $5 ","); ns = ($2 > ns ? $2 : ns) }
@@ -73,6 +78,8 @@ sample_summary() {   # OUT: per busy thread: rank, role (mpi, w<i> = worker i of
         s = seen[t]; gsub(/,,/, ",", s); gsub(/^,|,$/, "", s)
         printf "rank %s %-4s g=%-3s tid %-8s cpu %5.1f%%  wait %5.1f%%  cpus %-14s shared: ours %2d others %2d %-14s of %2d samples  clock %4.0f MHz\n",
           r, role[t], g, t, 100 * (r1[t] - r0[t]) / dt, 100 * (w1[t] - w0[t]) / dt, s, shared_ours, shared_other, (best ? "(" best ")" : ""), nm, (nm ? mh / nm : 0)
-      } }' $1 | sort -k2,2n -k3,3
+        if (hs) printf "rank %s %-4s g=%-3s   user %5.1f%%  sys %5.1f%%  minor faults %7.0f/s  involuntary switches %6.0f/s\n", r, role[t], g,
+          1e9 * (ut1[t] - ut0[t]) / dt, 1e9 * (st1[t] - st0[t]) / dt, 1e9 * (mf1[t] - mf0[t]) / dt, 1e9 * (iv1[t] - iv0[t]) / dt
+      } }' $1 | sort -k2,2n -k3,3 -s
   awk '$1 == "mhz" { s += $4; n++; if ($4 < mn || !mn) mn = $4; if ($4 > mx) mx = $4 } END { printf "all CPUs clock: mean %.0f MHz, min %.0f, max %.0f\n", s / n, mn, mx }' $1
 }
