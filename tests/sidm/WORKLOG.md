@@ -684,6 +684,28 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   both: halo bias needs P(k) bins below kmax = 0.1 h/Mpc, none in a 25 Mpc/h box (test set-up error, not SIDM).
   Repeated at 256^3 L200 (1802863; production box, integer positions for both, SIDM install at 5e418aae).
 
+- layout128 (1802862, compute-1-11, 3728a1df, Test 5 128^3, integer positions, 2 ranks x 9 threads, one after
+  another; rung-0 gravity steps, all particles active, from pkdgrav3's log):
+  | run | particle | wall | rung-0 Gflop/s | idle (syncing) |
+  | CDM / repeat | 36 B | 20.8 / 20.7 min | 273 / 273 | 10% |
+  | CDM + bMemAcceleration | 48 B | 20.9 min | 280 | 8% |
+  | CDM padded (ID, mass, soft, groups, ball, VelSmooth) | 80 B | 22.4 min | 268 | 10% |
+  | SIDM s1m16k4 | 96 B | 30.8 min (+48%) | 211 | 23% |
+  | SIDM bSIDMSyncVel = False | 88 B | 29.3 min (+41%) | 251 | 11% |
+  No sync vs sync: P(k) vs CDM 3.2e-4 / 3.7e-4; cores 0.543 / 0.689 / 0.907 vs 0.577 / 0.681 / 0.903.
+  layout2 (1802864, compute-1-6): SIDM without sync but with bMemAcceleration (96 B) 212 Gflop/s, idle 26%; CDM padded
+  to 96 B with acceleration ~268 Gflop/s, 12% (partial). Not the record size, not the sync code. Identical P-P/P-C
+  counts, cache accesses and misses; slow from step 0 (z = 99) on; thread 1 of rank 0 is the straggler in 99/101
+  rung-0 steps (CDM: varies). Node probe: PBS does not confine jobs (Cpus_allowed 0-63), pkdgrav3 runs
+  --bind-to none, kernel NUMA balancing on, nodes shared (another user's job ~24 cores); SIDM ranks had all 18
+  threads on socket 0 and 35-40% of their memory on node 1 (/proc/<pid>/numa_maps); the padded-CDM run had rank 0
+  94% local and rank 1 55% local. Production job_sim.pbs also uses --bind-to none (2 ranks per exclusive node).
+  numa128 (1802866): ranks pinned to one socket (taskset) vs unpinned vs one rank per socket.
+- Pipeline 256^3 L200 (1802863): CDM all 8 stages PASS (sim 2:30, rockstar 2.4 min, ctrees 28 s, vahc 3.2 min, dprof
+  39 s, fits 9 s, parquet 2.6 s, verify PASS). dprof z = 0: 735 halos 4.2e13-9.3e14; median vr/Vmax ~0 inside Rvir,
+  -0.18 at 1.5-2 Rvir (infall; velocity convention right); sigma_r/Vmax 0.55-0.71, beta 0.09 -> 0.24; NFW rs within
+  7% of Rockstar's (184 halos with >= 3000 particles).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
