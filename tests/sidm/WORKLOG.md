@@ -659,6 +659,31 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   - e2e test (tests/sidm/swarm/pipeline_e2e.pbs, 1802854, queued): CDM + SIDM twin 128^3 L25, 11 outputs, every
     stage script in one allocation.
 
+### 2026-12-23 (evening): smaller SIDM record, integer positions, where the SIDM time goes
+- User: push run-manager-sidm (done), no separate test manager and no full manager test; 512^3 SIDM run and its CDM
+  twin deleted (1802851, 1802853); verify every stage at small size; reduce cost; test bMemIntegerPosition.
+- 3728a1df: SIDMFIELDS 48 -> 40 B. nPropose (counter, never read) dropped with Test 1's lapsed-draws check;
+  fBallNext replaced by flag SIDM_FLAG_BALL and 1.2 x ball() (ball() is written only where fBallNext was).
+  Test 1 (Mac, 32^3, 500 steps, Gamma dt 0.002): old record, new record, new + bMemIntegerPosition (TEST1_INTPOS=1):
+  velocities and per-particle scatter counts bitwise identical (16422 events), 7.8 / 7.8 / 8.0 s; particle
+  112 / 104 / 96 B.
+- slim128 (1802855, swarm compute-1-6, 2 ranks x 9 threads, one after another; Test 5 128^3 L12.5, 3728a1df):
+  | run | particle | wall | max P | 
+  | CDM integer positions | 36 B | 19.7 min | - |
+  | SIDM s1m16k4 integer | 96 B | 29.6 min (+49.8%) | 0.082 (bound 0.1; no sub-step needed passes) |
+  | SIDM s1m16k4 doubles | 112 B | 31.0 min | 0.076 |
+  SIDM integer vs CDM: P(k) 3.7e-4, M(<2,4,8 eps) 0.577 / 0.681 / 0.903. SIDM integer vs doubles: P(k) 5.9e-5, cores
+  1.080 / 1.018 / 1.021 (run-to-run scatter of SIDM cores seen before: up to 1.09). Integer positions adopted for
+  SIDM production runs (setup_production.py, run-manager-sidm 202b10e).
+- Where the +590 s goes (sums of pkdgrav3 Wallclock lines, integer runs): gravity 997 -> 1238 s (+241) with fewer
+  calls (4517 -> 3940); SIDM smooth passes 231 s; tree + domain +59 s; ~60 s elsewhere. Gravity by rung: every
+  rung slower per call; rung 0 (all active, identical work 24725 / 24744 Gflop): 297 -> 215 Gflop/s (-28%); doubles
+  SIDM 252 Gflop/s. Candidate: the particle record (36 -> 96 B) in the gravity walk. layout128 (1802862) measures
+  rung-0 rate of CDM padded to SIDM size, CDM + stored acceleration, SIDM without sync, on one node.
+- Pipeline test 1802854 (128^3 L25): sim, rockstar, ctrees PASS for CDM and SIDM (sim 551 / 752 s); vahc failed for
+  both: halo bias needs P(k) bins below kmax = 0.1 h/Mpc, none in a 25 Mpc/h box (test set-up error, not SIDM).
+  Repeated at 256^3 L200 (1802863; production box, integer positions for both, SIDM install at 5e418aae).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
