@@ -17,7 +17,7 @@ from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-def name_of(d): return os.path.basename(os.path.normpath(d))
+def name_of(d): return os.path.basename(os.path.realpath(d))   # output names follow the real run directory (symlinks)
 
 def pk(d):
     fn = sorted(glob.glob(os.path.join(d, f'{name_of(d)}.*.pk')))[-1]
