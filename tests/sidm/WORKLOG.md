@@ -722,6 +722,28 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   positions + acceleration); 88-B SIDM (no acceleration) and 112-B SIDM (doubles) fast. layout3 (1802877): SIDM 104 B,
   SIDM without acceleration at 96 B, one rank x 18 threads.
 
+### 2026-12-24 (morning): the straggler is slow per flop, not overloaded
+- layout3 (1802878, compute-1-6, 16 cores: 2 ranks x 8 threads = 7 workers + the MPI thread each; 1802877 at 20 cores
+  could not start). From pkdgrav3's log: rung-0 Gflop/s, mean "% syncing", slowest thread ("% computing" max @ t):
+  | run | wall | rung-0 Gflop/s | syncing | slowest thread (of 101 rung-0 steps) |
+  | SIDM 96 B (control) | 1896 s | 192 | 17.4% | t2:35 t9:64 |
+  | SIDM + particle ID, 104 B | 1870 s | 193 | 17.0% | t2:15 t9:80 |
+  | SIDM no sync + particle ID, 96 B (no acceleration) | 1908 s | 185 | 20.7% | t9:94 |
+  | SIDM one rank x 16 threads (15 workers) | 1771 s | 240 | 14.7% | t2:92 |
+  Not the exact 96-B size, not the acceleration field; a single rank still has a straggler. (No CDM control in
+  this job; the single "88-B SIDM fast" run of layout128 is not reproduced by these.)
+- Per-thread lines of the same logs: particle load equal (149797 per thread); the Gflop per thread is identical in
+  CDM and SIDM step by step (first two rung-0 steps of layout SET 1/2: max 17.4 @ t1 / 17.9 @ t4, avg 17.0 / 17.5 in
+  all six runs). In SIDM one thread computes ~97% of the call while the average computes 65-80%: step 49 of the
+  control, thread 9 computes 97.4%, while thread 10 does the most work (18.2 Gflop, avg 16.8) and still waits 30%.
+  The straggler is ~30% slower per flop, not overloaded. MDL: the main thread is the MPI thread, workers are
+  created in order and are not bound (hwloc binding only when -sz equals the node's CPU count).
+- SIDM neighbour passes, pinned SIDM run of numa128, sub-steps by active particles (sums of "Smooth/ReSmooth
+  Calculated" wall clock between "SIDM: active" lines): <100: 798 sub-steps 6 s; 1e2-1e3: 504, 10 s; 1e3-1e4: 996,
+  37 s; 1e4-1e5: 1341, 145 s (0.11 s each, 5.6 passes, 17% of actives need the kNN fallback); >1e5: 301, 46 s.
+- sched128 (1802879): per-thread run-queue wait, CPU and clock (threadsched.sh), SIDM and CDM, threads placed by
+  the kernel and pinned one per CPU.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
