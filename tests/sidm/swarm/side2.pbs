@@ -3,7 +3,8 @@
 # confined (taskset) to its own 16 CPUs, then again with the CPU sets swapped; rung-0 gravity compared call by call.
 # A variant is "label|binary|RUN|VAR=value" (VAR optional, passed to the ranks), e.g.
 #   qsub -v 'VA=cdm|/user1/.../build_swarm_fix/pkdgrav3|cdm|',VB='skip|/user1/.../build_swarm_skip/pkdgrav3|s1m16k4|SIDM_SKIP_PASSES=1' side2.pbs
-# Integer positions in both. Runs in runs_swarm/test5_side2/<round>/<label>.
+# Integer positions in both. Runs in runs_swarm/${OUT:-test5_side2}/<round>/<label>. NCPU CPUs per variant (default 16;
+# request 2 x NCPU with qsub -l select=...), SZ threads per rank (default 8).
 #PBS -N sidm_side2
 #PBS -q workq
 #PBS -l select=1:ncpus=32:mpiprocs=4:mem=24gb
@@ -15,18 +16,19 @@ source $SIDM_ROOT/pkdgrav3/tests/sidm/swarm/threadsched.sh
 C=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
 B=$SIDM_ROOT/runs_swarm/${OUT:-test5_side2}
 I='bMemIntegerPosition = True'
-CPUS=$(idle_cpus 32)
+NCPU=${NCPU:-16}
+CPUS=$(idle_cpus $((2 * NCPU)))
 S1=$(echo $CPUS | tr , '\n' | sort -n | awk '{ s = ($1 >= 32); if (n[s]++ % 2 == 0) printf "%s%s", (a++ ? "," : ""), $1 } END { print "" }')
 S2=$(echo $CPUS | tr , '\n' | sort -n | awk '{ s = ($1 >= 32); if (n[s]++ % 2 == 1) printf "%s%s", (b++ ? "," : ""), $1 } END { print "" }')
 echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1)"
-echo "A: $VA"; echo "B: $VB"; echo "set 1: $S1"; echo "set 2: $S2"
+echo "A: $VA"; echo "B: $VB"; echo "2 ranks x ${SZ:-8} threads per variant; set 1: $S1"; echo "set 2: $S2"
 go() {   # round "label|binary|RUN|VAR=value" cpus setname
   local x=$1 label bin run var t0=$(date +%s)
   IFS='|' read -r label bin run var <<< "$2"
   local mx=$MPIRUN_ARGS
   if [ -n "$var" ]; then export "$var"; mx="$mx -x ${var%%=*}"; fi
   mkdir -p $B/$x/$label
-  MPIRUN_ARGS="$mx" ENV_SH=/dev/null PKDGRAV3=$bin RUNS_DIR=$B/$x/$label RUN=$run NP=2 SZ=8 EXTRA="$I" LAUNCH="taskset -c $3" \
+  MPIRUN_ARGS="$mx" ENV_SH=/dev/null PKDGRAV3=$bin RUNS_DIR=$B/$x/$label RUN=$run NP=2 SZ=${SZ:-8} EXTRA="$I" LAUNCH="taskset -c $3" \
     bash $C/cosmo.pbs > $B/$x/$label.out 2>&1
   echo "round $x $label on set $4: wall $(( $(date +%s) - t0 )) s"
 }
