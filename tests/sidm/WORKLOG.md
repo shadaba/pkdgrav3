@@ -562,6 +562,24 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - Not tested by this set-up: a satellite pulled off the primary and moving freely (needs a wider
   satellite orbit or a closer host passage).
 
+### 2026-12-23: single-node tests accepted; set-up on swarm
+- User decision: the single-node tests are accepted; multi-node and large runs go to swarm
+  (ssh shadab@swarm.theory.tifr.res.in), starting with small tests.
+- swarm (probed from the login node, read-only): Ubuntu 22.04, PBS (/opt/pbs), 12 compute nodes
+  compute-1-1..12, each 64 Ice Lake cores (Xeon Silver 4309Y on the login node), 504 GB; 10 Gb/s
+  Ethernet with RoCE. Per-user limits: max_run_res.ncpus 310, max_queued_res.ncpus 384; workq 72 h.
+  The Sahyadri production pipeline runs 2048^3 CDM on 2 whole nodes there.
+- /user1 is the same file system as on leap: $SIDM_ROOT = /user1/shadab/sidm_pkdgrav3 is shared. The swarm
+  build is build_swarm and the swarm runs go to runs_swarm; leap's build*/ and runs/ are left alone.
+- tests/sidm/swarm_env.sh: the production toolchain read-only (conda env sahyadri_pipeline/pkdgrav3_io/env:
+  compilers, Open MPI 5.0.11 + UCX, HDF5, FFTW, Python), MPIRUN_ARGS with the production ssh_noconda
+  agent for multi-node launches. swarm_build.sh: icelake-server, built 00cc0243 in 3.1 min on the login
+  node (12 jobs).
+- tests/sidm/test5_cosmo/cosmo.pbs takes ENV_SH, RUNS_DIR, NP, SZ (defaults: leap, 4 ranks x 7 threads).
+- tests/sidm/swarm/smoke.pbs (1802834; 48 cores, 4 ranks x 11 threads, to fit beside the user's two
+  production runs of 128 cores each): Test 1 on 1/2/4 ranks (bitwise), Test 5 cdm + s1m16k4 (P(k), cores,
+  overhead), Test 5u rate check, and P(k) against leap's runs of the same ICs.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
