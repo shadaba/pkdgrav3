@@ -1,0 +1,57 @@
+#!/bin/bash
+# Thread and memory placement (NUMA) as the cause of SIDM's slower gravity (layout128: rung-0 steps with identical
+# work and cache statistics, one thread of rank 0 slow, idle 23-26% vs 10%; swarm PBS does not confine jobs to their
+# cores and pkdgrav3 runs with --bind-to none: in a sampled SIDM run 35-40% of each rank's memory was on the other
+# socket). Test 5 128^3 L12.5, integer positions, 2 ranks x 9 threads, in turn on one node:
+#   sock/cdm, sock/s1m16k4   both ranks pinned (taskset) to the less loaded socket at job start: local memory
+#   free/s1m16k4, free/cdm   unpinned, as before (controls)
+#   pkg/s1m16k4              one rank per socket (--map-by ppr:1:package --bind-to package), as on production nodes
+# Each run: rung-0 gravity rate and idle share (pkdgrav3 log), wall; 5 min in: each rank's memory per NUMA node
+# (/proc/<pid>/numa_maps) and its busy threads per socket (ps -L), and the busy cores per socket before the run.
+#PBS -N sidm_numa128
+#PBS -q workq
+#PBS -l select=1:ncpus=20:mpiprocs=2:mem=40gb
+#PBS -l walltime=12:00:00
+#PBS -j oe
+E=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $E
+C=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
+B=$SIDM_ROOT/runs_swarm/test5_numa; mkdir -p $B
+I='bMemIntegerPosition = True'
+busy() {   # busy cores per socket (CPUs 0-31, 32-63) over 3 s, from /proc/stat
+  awk '/^cpu[0-9]/ { t = 0; for (i = 2; i <= NF; i++) t += $i; print substr($1, 4), t, $5 + $6 }' /proc/stat > $B/.s1
+  sleep 3
+  awk '/^cpu[0-9]/ { t = 0; for (i = 2; i <= NF; i++) t += $i; print substr($1, 4), t, $5 + $6 }' /proc/stat > $B/.s2
+  paste $B/.s1 $B/.s2 | awk '{ dt = $5 - $2; di = $6 - $3; s = ($1 < 32) ? 0 : 1; if (dt > 0) b[s] += (dt - di) / dt } END { printf "%.1f %.1f\n", b[0], b[1] }'
+}
+sample() {   # 5 min into a run: memory per NUMA node and busy threads per socket of each rank
+  sleep 300
+  for p in $(pgrep -u $USER -f "pkdgrav3 -sz"); do
+    [ $(ps -L -p $p --no-headers | wc -l) -lt 5 ] && continue
+    m=$(awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^N[01]=/) { split($i, a, "="); s[a[1]] += a[2] } } END { printf "N0 %.2f GB, N1 %.2f GB", s["N0"] * 4096 / 1e9, s["N1"] * 4096 / 1e9 }' /proc/$p/numa_maps)
+    t=$(ps -L -o psr,pcpu -p $p --no-headers | awk '$2 > 50 { if ($1 < 32) a++; else b++ } END { printf "busy threads on socket 0: %d, socket 1: %d", a, b }')
+    echo "   rank pid $p: memory $m; $t"
+  done
+}
+run() {   # variant RUN EXTRA BIND LAUNCH
+  echo "$1/$2: busy cores per socket before: $(busy)"
+  sample & sp=$!
+  t0=$(date +%s)
+  ENV_SH=$E RUNS_DIR=$B/$1 RUN=$2 NP=2 SZ=9 EXTRA="$3" BIND="$4" LAUNCH="$5" bash $C/cosmo.pbs > /dev/null 2>&1
+  wait $sp 2>/dev/null
+  awk -v R=$1/$2 -v W=$(( $(date +%s) - t0 )) '/^Particles:/ && !b { b = $2 }
+       /Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) }
+       /Gravity Calculated, Wallclock/ { split($0, a, /Wallclock: | secs, Gflops:|, Total Gflop:/); g += a[2]; if (r0) { n++; t += a[2]; gf += a[4] } }
+       r0 && /%   syncing/ { sy += $8; ns++ }
+       END { printf "%-16s %3d B  wall %5d s  gravity %6.1f s  rung 0: %d calls %.1f s %.0f Gflop %.0f Gflop/s, syncing %.1f%%\n", R, b, W, g, n, t, gf, gf/t, sy/ns }' $B/$1/$2/run.log
+}
+echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1); binary $PKDGRAV3"
+read b0 b1 <<< "$(busy)"
+CPUS=0-31; awk -v a=$b0 -v b=$b1 'BEGIN { exit !(b < a) }' && CPUS=32-63
+echo "busy cores per socket at start: $b0 / $b1 -> pinned runs on CPUs $CPUS"
+run sock cdm "$I" "--bind-to none" "taskset -c $CPUS"
+run sock s1m16k4 "$I" "--bind-to none" "taskset -c $CPUS"
+run free s1m16k4 "$I" "--bind-to none" ""
+run free cdm "$I" "--bind-to none" ""
+run pkg s1m16k4 "$I" "--map-by ppr:1:package --bind-to package" ""
+rm -f $B/.s1 $B/.s2
