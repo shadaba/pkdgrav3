@@ -19,14 +19,15 @@ C=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
 B=$SIDM_ROOT/runs_swarm/test5_layout
 I='bMemIntegerPosition = True'
 echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1); binary $PKDGRAV3"
-run() {   # variant RUN EXTRA
+run() {   # variant RUN EXTRA [NP SZ]
   t0=$(date +%s)
-  ENV_SH=$E RUNS_DIR=$B/$1 RUN=$2 NP=2 SZ=9 EXTRA="$3" bash $C/cosmo.pbs > /dev/null 2>&1
+  ENV_SH=$E RUNS_DIR=$B/$1 RUN=$2 NP=${4:-2} SZ=${5:-9} EXTRA="$3" bash $C/cosmo.pbs > /dev/null 2>&1
   awk -v R=$1/$2 -v W=$(( $(date +%s) - t0 )) '/^Particles:/ && !b { b = $2 }
        /Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) }
        /Gravity Calculated, Wallclock/ { split($0, a, /Wallclock: | secs, Gflops:|, Total Gflop:/); g += a[2]; if (r0) { n++; t += a[2]; gf += a[4] } }
-       /Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) }  r0 && /%   syncing/ { sy += $8; ns++ }
-       END { printf "%-16s %3d B  wall %5d s  gravity %6.1f s  rung 0: %d calls %.1f s %.0f Gflop %.0f Gflop/s, syncing %.1f%%\n", R, b, W, g, n, t, gf, gf/t, sy/ns }' $B/$1/$2/run.log
+       /Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) }  r0 && /%   syncing/ { sy += $8; ns++ }  r0 && /% computing/ { c[$6]++ }
+       END { s = ""; for (k in c) if (c[k] >= 10) s = s sprintf(" t%s:%d", k, c[k])
+             printf "%-16s %3d B  wall %5d s  gravity %6.1f s  rung 0: %d calls %.1f s %.0f Gflop %.0f Gflop/s, syncing %.1f%%, slowest thread:%s\n", R, b, W, g, n, t, gf, gf/t, sy/ns, s }' $B/$1/$2/run.log
 }
 P="bMemParticleID = True; bMemMass = True; bMemSoft = True; bMemGroups = True; bMemBall = True; bMemVelSmooth = True"
 if [ "${SET:-1}" = 1 ]; then
@@ -36,6 +37,13 @@ run pad cdm "$I; $P"
 run acc cdm "$I; bMemAcceleration = True"
 run nosync s1m16k4 "$I; bSIDMSyncVel = False"
 run base2 cdm "$I"
+elif [ "${SET:-1}" = 3 ]; then   # SET=3: SIDM 96 B (integer positions + acceleration) is slow with one thread (t1) slow,
+   # not from placement (numa128). Record size or acceleration field? Two ranks or within a rank?
+run ref s1m16k4 "$I"                                              # SIDM 96 B (control)
+run id104 s1m16k4 "$I; bMemParticleID = True"                     # SIDM + 8 B: 104 B
+run nosync96 s1m16k4 "$I; bSIDMSyncVel = False; bMemParticleID = True"   # SIDM without acceleration, 96 B
+run onerank s1m16k4 "$I" 1 18                                     # SIDM 96 B, one rank x 18 threads (no MPI traffic)
+exit 0
 else   # SET=2: SIDM's slower gravity with sync (rung-0 syncing 23% vs 10%): layout (SIDM fields + acceleration) or sync code?
 run nosyncacc s1m16k4 "$I; bSIDMSyncVel = False; bMemAcceleration = True"
 run padacc cdm "$I; $P; bMemAcceleration = True"
