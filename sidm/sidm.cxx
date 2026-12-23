@@ -62,7 +62,7 @@ void sidmDensity(particleStore::ParticleReference& P, float fBall, int nSmooth, 
 ** Candidate search shared by SMX_SIDM_PROPOSE and SMX_SIDM_REPROPOSE: evaluate the pairs (P->Q) of
 ** the neighbour list, and record the smallest open candidate key on P and on each Q.
 */
-static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, bool bCountDraws) {
+static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, bool) {
     auto& ps = P.sidm();
     const double dt = S.dDtFrac * (S.bElapsed ? S.dDelta * double(ps.fElapsed) : S.dDelta / double(uint64_t(1) << P.rung()));
     const double ih = 2.0 / fBall;
@@ -83,7 +83,6 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
         const double prob = 0.5 * Q.mass() * sidmSigma(S, v) * v * w * S.dRhoFac * dt;
         if (prob > pmax) pmax = prob;
         if (sidmUniform(sidmHash(S.uSeed, S.uStep, idP, idQ, SIDM_STREAM_ACCEPT)) >= prob) continue;
-        if (bCountDraws) ++ps.nPropose;
         const uint64_t k = sidmPairKey(S, idP, idQ);
         auto& qs = Q.sidm();
         if (k <= ps.uLastKey || k <= qs.uLastKey) continue; // executed, or ordered before a scatter already done
@@ -133,18 +132,18 @@ static void sidmHintNeighbours(PKD pkd, const sidmParams& S, particleStore::Part
     }
 }
 
-static_assert(sizeof(SIDMFIELDS) == 48, "modules/PKDGRAV.py reads SIDMFIELDS as 12 x 4 bytes");
+static_assert(sizeof(SIDMFIELDS) == 40, "modules/PKDGRAV.py reads SIDMFIELDS as 10 x 4 bytes");
 
 /*
 ** SMX_SIDM_PROPOSE_GATHER resets the sub-step state; SMX_SIDM_PROPOSE (kNN) then handles the
-** active particles that were not done. Both set ball, density, fSigV, fDtSIDM and fBallNext.
+** active particles that were not done. Both set ball, density, fSigV, fDtSIDM and SIDM_FLAG_BALL.
 */
 static void sidmResetSubStep(PKD pkd) {
     for (auto& p : pkd->particles) {
         auto& s = p.sidm();
         s.uKey = SIDM_NO_KEY;
         s.uLastKey = 0;
-        s.uFlags &= SIDM_FLAG_DUE | SIDM_RUNG_MASK;
+        s.uFlags &= SIDM_FLAG_DUE | SIDM_RUNG_MASK | SIDM_FLAG_BALL;
         if (sidmActive(p)) s.fPmax = 0.0f;
     }
 }
@@ -180,8 +179,7 @@ void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, 
     ps.fDtSIDM = rate > 0.0 ? S.dKappa / rate : HUGE_VALF;
     sidmCandidates(pkd, S, P, fBall, nSmooth, nnList, true);
     sidmHintNeighbours(pkd, S, P, nSmooth, nnList);
-    ps.uFlags |= SIDM_FLAG_DONE;
-    ps.fBallNext = SIDM_GATHER_MARGIN * fBall; // gather radius for the next SIDM step of this particle
+    ps.uFlags |= SIDM_FLAG_DONE | SIDM_FLAG_BALL; // next SIDM step: gather within SIDM_GATHER_MARGIN x ball() = fBall
 }
 
 /*

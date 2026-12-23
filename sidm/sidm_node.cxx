@@ -23,7 +23,7 @@ using blitz::TinyVector;
 /*
 ** SMX_SIDM_PROPOSE_GATHER, one tree walk per bucket instead of one per particle.
 **
-** For every bucket with active dark particles that have a gather radius (fBallNext > 0), collect
+** For every bucket with active dark particles that have a gather radius (SIDM_FLAG_BALL), collect
 ** once all dark particles within the bucket box grown by the largest gather radius. Each active
 ** particle then takes from that list the particles within its own gather radius and, if there are
 ** at least nSIDMNeighbors, its nSIDMNeighbors nearest: the kNN neighbour list. Distances are computed
@@ -108,7 +108,7 @@ uint64_t sidmProposeNodes(SMX smx, SMF* smf) {
         for (auto pj = node->lower(); pj <= node->upper(); ++pj) {
             auto p = pkd->particles[pj];
             if (!sidmActive(p)) continue;
-            const float R = p.sidm().fBallNext;
+            const float R = sidmGatherBall(p);
             if (!(R > 0.0f)) continue;
             A = blitz::max(A, abs(p.position() - c) + double(R));
             sinks.push_back(&p);
@@ -136,7 +136,7 @@ uint64_t sidmProposeNodes(SMX smx, SMF* smf) {
         for (PARTICLE* ps : sinks) {
             auto P = pkd->particles[ps];
             const TinyVector<double, 3> rP = P.position();
-            const double R = P.sidm().fBallNext;
+            const double R = sidmGatherBall(P);
             const double R2 = R * R;
             near.clear();
             for (int j = 0; j < int(list.size()); ++j) {

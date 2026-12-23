@@ -38,7 +38,8 @@ sigma_m = np.sqrt(np.pi) / 4.0   # Gamma = rho * sigma/m * 4/sqrt(pi) = 1
 
 t0 = msr.load(fn, bDoSIDM=True, bPeriodic=True, bEwald=False, bDoGravity=False, bMemUnordered=False,
               dSIDMCrossSection=sigma_m, dSIDMVelScale=0.0, nSIDMNeighbors=32, iSIDMSeed=int(os.environ.get("TEST1_SEED", 42)), bVDetails=False,
-              dSIDMMaxPairProb=float(os.environ.get("TEST1_PCAP", 0.1)))
+              dSIDMMaxPairProb=float(os.environ.get("TEST1_PCAP", 0.1)),
+              bMemIntegerPosition=os.environ.get("TEST1_INTPOS", "0") == "1")
 
 def state():
     msr.reorder()
@@ -56,10 +57,8 @@ for k in range(nsteps):
 tw = wall.time() - tw
 v1, s1 = state()
 nscat_p = s1[:, 7].view(np.uint32).astype(np.int64)
-ndraw_p = s1[:, 8].view(np.uint32).astype(np.int64)
 pmax = s1[:, 6].max()
 N_scat = nscat_p.sum() / 2
-N_draw = ndraw_p.sum()
 N_exp = 0.5 * n * 1.0 * nsteps * gdt
 dP = np.linalg.norm(m * v1.sum(0) - P0) / norm
 dE = abs(0.5 * m * (v1**2).sum() - E0) / E0
@@ -69,7 +68,6 @@ checks = [
     ('scatter count', abs(N_scat - N_exp) < 2 * np.sqrt(N_exp), f'N_scat = {N_scat:.0f}, N_exp = {N_exp:.0f} +- {np.sqrt(N_exp):.0f} ({(N_scat - N_exp) / np.sqrt(N_exp):+.2f} sigma)'),
     ('momentum', dP < 1e-6, f'|dP|/sum m|v| = {dP:.2e}'),
     ('energy', dE < 1e-6, f'|dE|/E0 = {dE:.2e}'),
-    ('lapsed draws', abs(N_draw - N_scat) < 0.01 * N_draw, f'first-round accepted draws = {N_draw}, scatter events = {N_scat:.0f}'),
 ]
 print(f'TEST1 N = {n}, steps = {nsteps}, Gamma dt = {gdt}, max P_ij = {pmax:.2e}, wall = {tw:.1f} s')
 ok = True

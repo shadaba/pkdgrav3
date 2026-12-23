@@ -25,7 +25,7 @@
 ** processed pairs one at a time would do, but in parallel rounds:
 **
 **  SMX_SIDM_PROPOSE_GATHER, then SMX_SIDM_PROPOSE (round 1; combiner cache on the neighbours):
-**    the gather pass resets the sub-step state, gathers the dark particles within fBallNext = 1.2 x
+**    the gather pass resets the sub-step state, gathers the dark particles within 1.2 x ball() (SIDM_FLAG_BALL), 1.2 x
 **    the particle's previous kNN ball and, when at least nSIDMNeighbors are found, keeps the nearest
 **    nSIDMNeighbors: the same neighbour list and ball as the kNN search, much cheaper. The kNN pass
 **    handles the active particles left over (first step, or the gather found too few).
@@ -102,8 +102,14 @@ constexpr uint32_t SIDM_FLAG_DONE = 4u;      // the particle made its first prop
 constexpr uint32_t SIDM_FLAG_DUE = 8u;       // the particle's SIDM step ends at this sub-step (set by ServiceSIDMStats PREPARE)
 constexpr int SIDM_RUNG_SHIFT = 4;           // uFlags bits 4..9: gravity rung at the particle's last SIDM evaluation
 constexpr uint32_t SIDM_RUNG_MASK = 63u << SIDM_RUNG_SHIFT;
-constexpr int SIDM_NOPEN_SHIFT = 16;       // uFlags bits 16..31: open candidates this particle proposed (minus the one it executed)
-constexpr float SIDM_GATHER_MARGIN = 1.2f; // gather radius / last kNN ball (1.2^3 = 1.7 x nSIDMNeighbors gathered)
+constexpr uint32_t SIDM_FLAG_BALL = 1u << 10; // ball() holds the kernel ball of the last SIDM step: gather within margin x ball()
+constexpr int SIDM_NOPEN_SHIFT = 16;          // uFlags bits 16..31: open candidates this particle proposed (minus the one it executed)
+constexpr float SIDM_GATHER_MARGIN = 1.2f;    // gather radius / last kNN ball (1.2^3 = 1.7 x nSIDMNeighbors gathered)
+/* Gather radius of a particle's next SIDM step (0: none, use kNN) */
+template <typename P>
+static inline float sidmGatherBall(const P& p) {
+    return (p.sidm().uFlags & SIDM_FLAG_BALL) ? SIDM_GATHER_MARGIN * p.ball() : 0.0f;
+}
 /* A particle takes an SIDM step at this sub-step (see MSR::SIDMScatter) */
 template <typename P>
 static inline bool sidmActive(const P& p) {
