@@ -610,6 +610,23 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   Expected ~20 h, scaled from the 256^3 L25 cdm on 2 x 24 cores (~1.75 h, about 6.5x the 128^3 run for 8x the
   particles) times 8 and +38% for SIDM. Queued behind the 256^3 job (user CPU limit).
 
+- 256^3 L25 two-node result (1802840, compute-1-4 + compute-1-7, 2 x 24 cores, 4 ranks x 10 threads; nodes
+  shared with other jobs). Particle mass 8.3e7 Msun/h, the same as 2048^3 L200.
+  - cdm 1:44:53, s1m16k4 2:46:42 (/usr/bin/time): overhead +58.9% (128^3: +38%). Max RSS of one rank 2.7 /
+    3.2 GB. Sums of pkdgrav3's Wallclock lines, cdm -> s1m16k4: gravity 5272 -> 6690 s (5431 -> 5039
+    sub-steps, so ~+37% per sub-step: larger particle record, or node contention), smooth (SIDM neighbours)
+    0 -> 1373 s, tree 503 -> 754 s, domain 287 -> 549 s, rest ~+400 s. kNN fallback up to ~15% of the active
+    particles in a sub-step.
+  - max P 0.197; 21 of 5039 sub-steps above 0.1, 1 above 0.15 (128^3: at most 0.11).
+  - analyze_cosmo.py (ana256.pbs, 12.5 min, 58 GB): P(k) SIDM/CDM 1.2e-3 PASS; the 10 largest FoF halos have
+    1.2e5-7.6e5 particles (1e13-6e13 Msun/h); M(<2,4,8 eps) SIDM/CDM 0.271/0.363/0.594 (larger cores in more
+    massive halos than at 128^3).
+  - analyze_cosmo.py fix: positions exactly at +0.5 broke the periodic cKDTree (wrapped now).
+- 512^3 first attempt (1802848) exited in 2 s: PBS put 3 of the 4 chunks on one node and mpirun --map-by
+  ppr:1:node could map only 2 ranks. Resubmitted with place=scatter (1802851, running, N = 134,217,728).
+- To do: the gravity slow-down per sub-step (layout or contention; a CDM run with the SIDM build on the same
+  nodes at the same time would separate them), the kNN fallback rate, kappa for production (max P).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
