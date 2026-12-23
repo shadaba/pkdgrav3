@@ -1,0 +1,47 @@
+#!/bin/bash
+# Two Test 5 128^3 L12.5 variants side by side (as side128.pbs): at the same time on one node, each 2 ranks x 8 threads
+# confined (taskset) to its own 16 CPUs, then again with the CPU sets swapped; rung-0 gravity compared call by call.
+# A variant is "label|binary|RUN|VAR=value" (VAR optional, passed to the ranks), e.g.
+#   qsub -v 'VA=cdm|/user1/.../build_swarm_fix/pkdgrav3|cdm|',VB='skip|/user1/.../build_swarm_skip/pkdgrav3|s1m16k4|SIDM_SKIP_PASSES=1' side2.pbs
+# Integer positions in both. Runs in runs_swarm/test5_side2/<round>/<label>.
+#PBS -N sidm_side2
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=4:mem=24gb
+#PBS -l walltime=3:00:00
+#PBS -j oe
+E=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $E
+source $SIDM_ROOT/pkdgrav3/tests/sidm/swarm/threadsched.sh
+C=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
+B=$SIDM_ROOT/runs_swarm/${OUT:-test5_side2}
+I='bMemIntegerPosition = True'
+CPUS=$(idle_cpus 32)
+S1=$(echo $CPUS | tr , '\n' | sort -n | awk '{ s = ($1 >= 32); if (n[s]++ % 2 == 0) printf "%s%s", (a++ ? "," : ""), $1 } END { print "" }')
+S2=$(echo $CPUS | tr , '\n' | sort -n | awk '{ s = ($1 >= 32); if (n[s]++ % 2 == 1) printf "%s%s", (b++ ? "," : ""), $1 } END { print "" }')
+echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1)"
+echo "A: $VA"; echo "B: $VB"; echo "set 1: $S1"; echo "set 2: $S2"
+go() {   # round "label|binary|RUN|VAR=value" cpus setname
+  local x=$1 label bin run var t0=$(date +%s)
+  IFS='|' read -r label bin run var <<< "$2"
+  local mx=$MPIRUN_ARGS
+  if [ -n "$var" ]; then export "$var"; mx="$mx -x ${var%%=*}"; fi
+  mkdir -p $B/$x/$label
+  MPIRUN_ARGS="$mx" ENV_SH=/dev/null PKDGRAV3=$bin RUNS_DIR=$B/$x/$label RUN=$run NP=2 SZ=8 EXTRA="$I" LAUNCH="taskset -c $3" \
+    bash $C/cosmo.pbs > $B/$x/$label.out 2>&1
+  echo "round $x $label on set $4: wall $(( $(date +%s) - t0 )) s"
+}
+rm -rf $B; mkdir -p $B
+go 1 "$VA" "$S1" 1 & go 1 "$VB" "$S2" 2 & wait
+go 2 "$VA" "$S2" 2 & go 2 "$VB" "$S1" 1 & wait
+LA=${VA%%|*}; LB=${VB%%|*}
+for x in 1 2; do
+  for l in $LA $LB; do
+    awk '/Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) } r0 && /Gravity Calculated, Wallclock/ { split($0, v, /Wallclock: | secs, Gflops:|, Total Gflop:/); t = v[2]; g = v[4] }
+         r0 && /% computing/ { print t, g, $4, $6, $8 }' $B/$x/$l/*/run.log > $B/$x/$l.g0
+  done
+  echo "round $x, rung-0 gravity, $LB / $LA:"
+  paste $B/$x/$LA.g0 $B/$x/$LB.g0 | awk '{ b = int((NR - 1) / 21); ta[b] += $1; tb[b] += $6; ga += $2; gb += $7; am += $3; aa += $5; bm += $8; ba += $10; n++ }
+    END { for (k = 0; k < 5; k++) printf "  calls %3d-%3d: A %6.1f s B %6.1f s ratio %.3f\n", 21 * k + 1, 21 * k + 21, ta[k], tb[k], tb[k] / ta[k];
+          for (k = 0; k < 5; k++) { TA += ta[k]; TB += tb[k] }
+          printf "  all %d calls: A %.1f s B %.1f s ratio %.3f; Gflop B / A %.4f; computing max/avg A %.1f/%.1f B %.1f/%.1f\n", n, TA, TB, TB / TA, gb / ga, am / n, aa / n, bm / n, ba / n }'
+done
