@@ -1,12 +1,12 @@
 #!/bin/bash
-# SIDM on swarm, first single-node checks (one node, 4 MPI ranks x 15 threads), runs in $SIDM_ROOT/runs_swarm:
+# SIDM on swarm, first single-node checks (one node, 4 MPI ranks x 11 threads; 48 cores, so it fits beside the production runs in the 310-CPU user limit), runs in $SIDM_ROOT/runs_swarm:
 #  1. Test 1 (uniform box 32^3, 500 steps) on 1, 2, 4 ranks: bitwise identical nScatter and velocities
 #  2. Test 5 128^3 L12.5: cdm and s1m16k4 one after the other (P(k), halo cores, overhead), s1m16k4u with a
 #     snapshot every step (rate_check.py; intermediate snapshots deleted afterwards)
 #  3. cross-machine: swarm cdm and s1m16k4 against leap's cdm_r3 and s1m16k4 (P(k); same ICs, other CPU)
 #PBS -N sidm_swarm_smoke
 #PBS -q workq
-#PBS -l select=1:ncpus=64:mpiprocs=4
+#PBS -l select=1:ncpus=48:mpiprocs=4
 #PBS -l walltime=06:00:00
 #PBS -j oe
 export ENV_SH=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
@@ -16,11 +16,11 @@ ANA=$SIDM_ROOT/ana/bin/python
 echo "node: $(hostname); $(lscpu | grep 'Model name' | sed 's/  */ /g'); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD); binary $(ls -l --time-style=+%F_%T $PKDGRAV3 | awk '{print $6}')"
 R=$SIDM_ROOT/runs_swarm/test1_box; rm -rf $R; mkdir -p $R; cd $R
 for np in 1 2 4; do
-  timeout 900 mpirun $MPIRUN_ARGS --bind-to none -np $np $PKDGRAV3 -sz $((60/np-1)) $T/test1_box/test_box.py np$np 32 500 0.002 > np$np.log 2>&1
+  timeout 900 mpirun $MPIRUN_ARGS --bind-to none -np $np $PKDGRAV3 -sz $((44/np-1)) $T/test1_box/test_box.py np$np 32 500 0.002 > np$np.log 2>&1
   echo "np=$np exit=$?"; grep TEST1 np$np.log
 done
 (unset PYTHONHOME; $ANA $T/compare_npz.py test1 np1 np2 np4)
-export RUNS_DIR=$SIDM_ROOT/runs_swarm/test5_cosmo NP=4 SZ=15
+export RUNS_DIR=$SIDM_ROOT/runs_swarm/test5_cosmo NP=4 SZ=11
 mkdir -p $RUNS_DIR
 for RUN in cdm s1m16k4 s1m16k4u; do echo "== $RUN"; RUN=$RUN env -u PYTHONHOME bash $T/test5_cosmo/cosmo.pbs; done
 unset PYTHONHOME
