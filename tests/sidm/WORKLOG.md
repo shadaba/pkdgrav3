@@ -627,6 +627,38 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - To do: the gravity slow-down per sub-step (layout or contention; a CDM run with the SIDM build on the same
   nodes at the same time would separate them), the kNN fallback rate, kappa for production (max P).
 
+### 2026-12-23 (afternoon): 512^3 pair, pair-probability bound, pipeline and run-manager branch
+- User decisions: 512^3 CDM twin approved; pair probability bounded by 0.1 for production; SIDM runs with the
+  same seed as a CDM run share its ICs; individual halo profiles as an optional stage for CDM and SIDM; work on
+  a sahyadri-sandbox branch run-manager-sidm (from run-manager) until the end-to-end test passes.
+- 512^3: SIDM 1802851 (running, binary build_swarm, before the bound); CDM twin 1802853 (queued, held while the
+  e2e test waits for cores, released when it starts).
+- Pair-probability bound (669be3d2): dSIDMMaxPairProb (default 0.1). The first proposal pass of a sub-step gives
+  max P; above the bound the candidates are discarded and the sub-step is scattered in n = ceil(max P / 0.095)
+  passes of dt/n with their own draws (uStep mixed with the pass number). Bitwise unchanged below the bound (Test 1:
+  16422 events as before). Test 1 at Gamma dt = 0.5 (Mac, 4 seeds, 32^3, 2 steps): no bound -4.8% events
+  (max P 0.31), bound -1.7% (max P 0.078, 4 passes), 4x shorter steps -1.5%: the passes act as shorter steps.
+  Swarm build build_swarm_pcap (45d0ec8a). Log line: max P of the scattering passes, 'passes'.
+- Cost analysis of the 256^3 pair (sums of pkdgrav3 Wallclock lines): total gravity +27%, but on the all-active
+  top-level steps the Gflop are identical (19630 / 21500-21530) and the rate 8-14% lower (436 -> 401, 445 -> 381
+  Gflop/s): the SIDM particle record (more memory traffic) or node contention, not more work. The rest of the gravity
+  difference is the rung distribution. Leap 128^3 (no contention): total gravity +2.3% (s1), +3% (vd10w100).
+  A clean layout measurement needs CDM and SIDM side by side on one exclusive node (waits for cores).
+- sahyadri-sandbox branch run-manager-sidm (local clone sidm_pkdgrav3/sahyadri-sandbox, from run-manager 0b90a17;
+  on swarm /user1/shadab/sahyadri_sidm/sahyadri-sandbox via git bundle; not pushed):
+  - setup_production.py --sidm SIGMA [--sidm-w W ...] --pkd-par --dprof: run name <cosmo><N>_sidm<s>[w<w>], seed
+    of the realisation (twin), SIDM install per site (SITES pkd_sidm), memory + 80 B/particle, whole nodes with a
+    1.2 margin, cores capped by the site's user limit (2048^3: 4 x 64 cores, 480 GB each), doubles (integer
+    positions untested with SIDM), checkpoint bytes +64/particle.
+  - install_sidm.sh swarm: /user1/shadab/sahyadri_sidm/pkdgrav3_io (sidm branch clone, production env linked,
+    build + build_snapcomp, 2.7 min).
+  - stage dprof: job_dprof.pbs, post-process/halo_density_profile.py, dprof_sums.c (synthetic Hernquist check on the
+    Mac: centre within 0.6 kpc/h after 2 steps from a 27 kpc/h offset, bin counts within 1%, sigma_r and sigma_t
+    within 1%, halo across the box edge).
+  - manager: plan options, dprof in post_of with DPROF=1, page button, postprocess chain; retention keeps dprof.
+  - e2e test (tests/sidm/swarm/pipeline_e2e.pbs, 1802854, queued): CDM + SIDM twin 128^3 L25, 11 outputs, every
+    stage script in one allocation.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
