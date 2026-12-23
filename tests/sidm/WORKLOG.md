@@ -593,6 +593,18 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   bitwise against the single-node run; Test 5 cdm + s1m16k4 on 4 ranks over 2 nodes against the 1-node runs.
   swarm_env.sh: SIDM_PPN=<ranks per node> adds --hostfile $PBS_NODEFILE --map-by ppr:N:node.
 
+- Two-node result (1802839, compute-1-4 + compute-1-7, 2 x 24 cores; Ethernet/RoCE via UCX):
+  - Test 1 on 2 ranks (1 per node) and 4 ranks (2 per node): PASS; nScatter and velocities bitwise identical
+    to the single-node 1-rank run.
+  - Test 5 128^3, 4 ranks over 2 nodes: cdm 16.0 min (1 node: 14.6), s1m16k4 22.1 min, overhead +37.9%;
+    P(k) SIDM/CDM 3.6e-4 PASS; cores 0.618/0.723/0.906 (1 node: 0.541/0.683/0.894).
+  - 2 nodes vs 1 node, same model: P(k) cdm 2.2e-5, s1m16k4 1.2e-4; cores cdm 0.958/1.017/0.998, s1m16k4
+    1.090/1.050/1.006 (the innermost bin, ~20-100 particles at 2 eps in the smaller halos, varies by
+    5-10% between runs of the same model; leap showed 1.063 at 4 eps). Total events 324,302 vs 324,829
+    (-0.16%; Poisson sd 0.18%).
+- Next: swarm/twonode256.pbs, 256^3 L = 25 Mpc/h (same particle mass and softening as Test 5) cdm + s1m16k4 on
+  2 x 24 cores. analyze_cosmo.py takes TEST5_L. cosmo.pbs EXTRA holds several assignments separated by ';'.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).

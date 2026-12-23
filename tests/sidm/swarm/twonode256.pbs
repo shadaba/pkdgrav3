@@ -1,0 +1,23 @@
+#!/bin/bash
+# SIDM on swarm, two nodes, 256^3 in L = 25 Mpc/h: Test 5 set-up (cdm128.par) with 8x the volume at the same
+# particle mass and comoving softening (dSoft halved in box units), z = 99 -> 0 in 100 steps.
+# cdm then s1m16k4 one after the other on the same 2 x 24 cores (4 ranks, 2 per node, x 10 threads):
+# P(k), halo cores, SIDM overhead, memory, and the per-particle cost for the 2048^3 L200 estimate.
+#PBS -N sidm_swarm_256
+#PBS -q workq
+#PBS -l select=2:ncpus=24:mpiprocs=2
+#PBS -l walltime=16:00:00
+#PBS -j oe
+export ENV_SH=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $ENV_SH
+T=$SIDM_ROOT/pkdgrav3/tests/sidm
+ANA=$SIDM_ROOT/ana/bin/python
+echo "nodes: $(sort -u $PBS_NODEFILE | tr '\n' ' '); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD)"
+export RUNS_DIR=$SIDM_ROOT/runs_swarm/test5_256 NP=4 SZ=10 SIDM_PPN=2
+export EXTRA='nGrid = 256; dBoxSize = 25.0; dSoft = 7.8125e-5; nGridPk = 256'
+mkdir -p $RUNS_DIR
+for RUN in cdm s1m16k4; do echo "== $RUN"; RUN=$RUN env -u PYTHONHOME bash $T/test5_cosmo/cosmo.pbs; grep -E "^(nGrid|dBoxSize|dSoft) " $RUNS_DIR/$RUN/run.par | tr '\n' ' '; echo; done
+unset PYTHONHOME
+cd $RUNS_DIR
+TEST5_L=25 $ANA $T/test5_cosmo/analyze_cosmo.py cdm s1m16k4
+echo "s1m16k4: total SIDM events $(grep '^SIDM: active' s1m16k4/run.log | tail -1 | sed 's/.*(total \([0-9]*\)).*/\1/')"

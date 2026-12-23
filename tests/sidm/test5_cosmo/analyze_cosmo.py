@@ -11,8 +11,8 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from sidm_tipsy import read_tipsy_dark
 
-L = 12.5                     # Mpc/h
-SOFT = 1.5625e-4 * L * 1e3   # comoving softening in kpc/h
+L = float(os.environ.get('TEST5_L', 12.5))   # Mpc/h (TEST5_L=25 for the 256^3 runs of the same particle mass)
+SOFT = 1.5625e-4 * 12.5e3    # comoving softening in kpc/h (~2 kpc/h in all Test 5 boxes)
 from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
