@@ -1,0 +1,38 @@
+#!/bin/bash
+# Is SIDM's slower gravity (rung-0 steps: same Gflop, -28% Gflop/s in slim128) the particle record size? Test 5
+# 128^3 L12.5, integer positions, 2 ranks x 9 threads, all on one node in turn:
+#   base/cdm        CDM (36 B)
+#   acc/cdm         CDM + stored acceleration (bMemAcceleration; written by the gravity kick)
+#   pad/cdm         CDM padded with unused fields (particle ID, mass, softening, groups, ball, VelSmooth) ~ SIDM size
+#   sidm/s1m16k4    SIDM sigma/m = 1 (96 B)
+#   nosync/s1m16k4  SIDM without velocity sync (no stored acceleration, 84 B)
+# Measure: rung-0 gravity steps (all particles active; identical work) Gflop/s, from pkdgrav3's log; P(k) and cores of
+# nosync against sidm (analyze_cosmo.py).
+#PBS -N sidm_layout128
+#PBS -q workq
+#PBS -l select=1:ncpus=20:mpiprocs=2:mem=40gb
+#PBS -l walltime=12:00:00
+#PBS -j oe
+E=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $E
+C=$SIDM_ROOT/pkdgrav3/tests/sidm/test5_cosmo
+B=$SIDM_ROOT/runs_swarm/test5_layout
+I='bMemIntegerPosition = True'
+echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1); binary $PKDGRAV3"
+run() {   # variant RUN EXTRA
+  t0=$(date +%s)
+  ENV_SH=$E RUNS_DIR=$B/$1 RUN=$2 NP=2 SZ=9 EXTRA="$3" bash $C/cosmo.pbs > /dev/null 2>&1
+  awk -v R=$1/$2 -v W=$(( $(date +%s) - t0 )) '/^Particles:/ && !b { b = $2 }
+       /Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) }
+       /Gravity Calculated, Wallclock/ { split($0, a, /Wallclock: | secs, Gflops:|, Total Gflop:/); g += a[2]; if (r0) { n++; t += a[2]; gf += a[4] } }
+       END { printf "%-16s %3d B  wall %5d s  gravity %6.1f s  rung 0: %d calls %.1f s %.0f Gflop %.0f Gflop/s\n", R, b, W, g, n, t, gf, gf/t }' $B/$1/$2/run.log
+}
+run base cdm "$I"
+run sidm s1m16k4 "$I"
+run pad cdm "$I; bMemParticleID = True; bMemMass = True; bMemSoft = True; bMemGroups = True; bMemBall = True; bMemVelSmooth = True"
+run acc cdm "$I; bMemAcceleration = True"
+run nosync s1m16k4 "$I; bSIDMSyncVel = False"
+run base2 cdm "$I"
+unset PYTHONHOME
+mkdir -p $B/cmp && cd $B/cmp && ln -sfn ../base/cdm cdm && ln -sfn ../sidm/s1m16k4 sync && ln -sfn ../nosync/s1m16k4 nosync
+TEST5_L=12.5 $SIDM_ROOT/ana/bin/python $C/analyze_cosmo.py cdm sync nosync

@@ -1,19 +1,21 @@
 #!/bin/bash
 # End-to-end pipeline test of the run-manager-sidm branch on swarm, inside one allocation (the user's queued-CPU
-# limit leaves no room for a chain of separate jobs): for the CDM run and then its SIDM twin (128^3 L25, 11 outputs,
-# set up by setup_production.py from /user1/shadab/sahyadri_sidm/sahyadri-sandbox into scratch_test), each stage's
+# limit leaves no room for a chain of separate jobs): for the CDM run and then its SIDM twin (-v BOX=Sahyadri_L200N256,
+# RUNS='default256 default256_sidm1'; 11 outputs; set up by setup_production.py from
+# /user1/shadab/sahyadri_sidm/sahyadri-sandbox into scratch_test). The box must exceed ~100 Mpc/h: vahc's linear bias
+# needs P(k) bins below kmax = 0.1 h/Mpc (L25 failed there). Each stage's
 # own job script in pipeline order: sim rockstar ctrees vahc dprof fits parquet verify. Stops a run at its first
 # failing stage. The SIDM run's dprof finds the CDM twin's profiles (same seed) and writes the matched ratios.
 #PBS -N sidm_e2e
 #PBS -q workq
-#PBS -l select=1:ncpus=32:mpiprocs=2:mem=60gb
+#PBS -l select=1:ncpus=32:mpiprocs=2:mem=100gb
 #PBS -l walltime=12:00:00
 #PBS -j oe
 SB=/user1/shadab/sahyadri_sidm/sahyadri-sandbox
 P=$SB/scripts/pkdgrav3_pipeline
-T=/user1/shadab/sahyadri_sidm/scratch_test/sims/Sahyadri_L25N128
+T=/user1/shadab/sahyadri_sidm/scratch_test/sims/${BOX:-Sahyadri_L200N256}
 echo "node $(hostname); sandbox $(git -C $SB log --oneline -1); pkdgrav3 $(git -C /user1/shadab/sahyadri_sidm/pkdgrav3_io/pkdgrav3 log --oneline -1)"
-for run in ${RUNS:-default128 default128_sidm1}; do
+for run in ${RUNS:-default256 default256_sidm1}; do
   CONF=$T/$run/r2/run.conf
   for st in ${STAGES:-sim rockstar ctrees vahc dprof fits parquet verify}; do
     t0=$(date +%s)
@@ -23,6 +25,6 @@ for run in ${RUNS:-default128 default128_sidm1}; do
     [ $rc = 0 ] || { tail -15 $T/$run/r2/logs/e2e.$st.log; break; }
   done
 done
-H=/user1/shadab/sahyadri_sidm/scratch_test/halos/Sahyadri_L25N128
+H=/user1/shadab/sahyadri_sidm/scratch_test/halos/${BOX:-Sahyadri_L200N256}
 ls -la $H/*/r2/dprof/ 2>/dev/null
 grep -h "^dprof\|dprof stage" $T/*/r2/logs/e2e.dprof.log 2>/dev/null
