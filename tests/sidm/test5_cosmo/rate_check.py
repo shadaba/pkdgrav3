@@ -115,7 +115,7 @@ def check(run):
         if m: s = float(m.group(1)); continue
         if l.startswith('SIDM: active'):
             k = int(math.floor(s + 1e-9)); ev[k] = ev.get(k, 0) + int(l.split()[4])
-            if ' cover ' in l: cov = float(l.split()[-1])
+            if ' cover ' in l: cov = float(l.split(' cover ')[1].split()[0])
     steps = sorted(N for N in pr if N + 1 in pr)
     res = []
     for b0 in range(steps[0], steps[-1] + 1, BLOCK):

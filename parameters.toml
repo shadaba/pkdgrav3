@@ -2214,6 +2214,11 @@ flag="sidmkappa"
 default=0.04
 help="SIDM time step safety factor kappa: dtSIDM = kappa / (rho sigma/m v); 0.04 keeps the pair probabilities below 0.1 in tests/sidm Test 5"
 
+["Self-Interacting Dark Matter".dSIDMMaxPairProb]
+flag="sidmpmax"
+default=0.1
+help="upper bound on the SIDM pair probability P_ij: a sub-step whose largest P_ij exceeds it is scattered in n = ceil(max P / bound) passes of dt/n, each with its own draws; <= 0: no bound"
+
 ["Self-Interacting Dark Matter".iSIDMSeed]
 flag="sidmseed"
 default=42

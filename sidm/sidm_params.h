@@ -13,6 +13,7 @@ struct sidmParams {
     double dRhoFac;    // comoving kernel (1/volume) -> physical: 1/a^3 when comoving
     double dDelta;     // top-level time step (code time); a particle on rung r has dt = dDelta / 2^r
     double dKappa;     // SIDM time step safety factor
+    double dDtFrac;    // fraction of the SIDM step scattered in this pass: 1 / (number of passes of the sub-step)
     uint64_t uSeed;    // base seed (iSIDMSeed)
     uint64_t uStep;    // identifies the sub-step (bits of dTime), so draws differ between steps
     int nNeighbors;    // target neighbour number of the SIDM kernel (nSIDMNeighbors)

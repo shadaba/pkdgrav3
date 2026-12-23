@@ -64,7 +64,7 @@ void sidmDensity(particleStore::ParticleReference& P, float fBall, int nSmooth, 
 */
 static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, bool bCountDraws) {
     auto& ps = P.sidm();
-    const double dt = S.bElapsed ? S.dDelta * double(ps.fElapsed) : S.dDelta / double(uint64_t(1) << P.rung());
+    const double dt = S.dDtFrac * (S.bElapsed ? S.dDelta * double(ps.fElapsed) : S.dDelta / double(uint64_t(1) << P.rung()));
     const double ih = 2.0 / fBall;
     const uint64_t idP = P.order();
     const TinyVector<double, 3> vP = sidmVel(S, P);

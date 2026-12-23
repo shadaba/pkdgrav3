@@ -37,7 +37,8 @@ write_tipsy_dark(fn, pos, vel, np.float32(m))
 sigma_m = np.sqrt(np.pi) / 4.0   # Gamma = rho * sigma/m * 4/sqrt(pi) = 1
 
 t0 = msr.load(fn, bDoSIDM=True, bPeriodic=True, bEwald=False, bDoGravity=False, bMemUnordered=False,
-              dSIDMCrossSection=sigma_m, dSIDMVelScale=0.0, nSIDMNeighbors=32, iSIDMSeed=42, bVDetails=False)
+              dSIDMCrossSection=sigma_m, dSIDMVelScale=0.0, nSIDMNeighbors=32, iSIDMSeed=int(os.environ.get("TEST1_SEED", 42)), bVDetails=False,
+              dSIDMMaxPairProb=float(os.environ.get("TEST1_PCAP", 0.1)))
 
 def state():
     msr.reorder()

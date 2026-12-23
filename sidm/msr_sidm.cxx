@@ -31,6 +31,8 @@
 static int bSIDMElapsed = 0; // set by SIDMScatter for the smooth passes of its sub-step
 static int bSIDMSync = 0;    // velocity synchronisation table below is valid (SIDMScatter)
 static double dSIDMSyncFac[sidmParams::nSyncRungs];
+static int nSIDMPasses = 1; // passes of the current sub-step (pair probability bound, dSIDMMaxPairProb)
+static int iSIDMPass = 0;   // current pass, 0 .. nSIDMPasses - 1
 
 void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     sidmParams& s = smf->sidm;
@@ -51,6 +53,7 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     s.dRhoFac = 1.0 / (a * a * a);
     s.dDelta = dDelta;
     s.dKappa = parameters.get_dSIDMTimestepKappa();
+    s.dDtFrac = 1.0 / double(nSIDMPasses);
     s.nNeighbors = parameters.get_nSIDMNeighbors();
     s.bElapsed = bSIDMElapsed;
     s.bSync = bSIDMSync;
@@ -59,7 +62,7 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     uint64_t bits;
     static_assert(sizeof(bits) == sizeof(dTime));
     std::memcpy(&bits, &dTime, sizeof(bits));
-    s.uStep = bits;
+    s.uStep = iSIDMPass == 0 ? bits : sidmMix(bits ^ (uint64_t(iSIDMPass) * 0x9e3779b97f4a7c15ULL)); // own draws per pass
 }
 
 /*
@@ -123,29 +126,57 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
     const double dCoverNow = st.dCover;
     in.iMode = SIDMStatsInput::COUNT;
-    ReSmooth(dTime, dDelta, SMX_SIDM_PROPOSE_GATHER, 1);
-    mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
-    const uint64_t nKNN = st.nNotDone;
-    if (nKNN) {
-        Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
-        mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
-    }
-    if (bRateOnly) { // start of a run: only the rates (fDtSIDM) for the first gravity rungs; nothing scatters
-        print("SIDM: rates of {} particles (start of run), min dtSIDM {:.3e}\n", st.nActive, st.dtMinActive);
-        return;
-    }
+    /*
+    ** Pair probability bound (dSIDMMaxPairProb = Pcap > 0). The first proposal pass measures the largest P_ij
+    ** of the sub-step over the full SIDM steps. If it exceeds Pcap the candidates are discarded and the
+    ** sub-step is scattered in n = ceil(max P / (0.95 Pcap)) passes, each over dt/n with its own draws
+    ** (uStep mixed with the pass number) and the velocities left by the previous pass: n independent
+    ** sub-intervals, so the expected number of events is unchanged while every P_ij is ~ max P / n.
+    ** The 0.95 leaves room for P_ij that grow because a scatter raised a relative speed. A pair can scatter
+    ** once per pass. Only rare sub-steps (a particle on a stale, too long SIDM step) need more than one pass.
+    */
+    const double dPcap = parameters.get_dSIDMMaxPairProb();
+    nSIDMPasses = 1;
+    iSIDMPass = 0;
+    uint64_t nKNN = 0;
     int nRounds = 0;
-    while (st.nOpen > 0) {
-        if (++nRounds > 64) {
-            print_warning("WARNING: SIDM: {} open candidates left after 64 rounds; dropped\n", st.nOpen);
-            break;
-        }
-        ReSmooth(dTime, dDelta, SMX_SIDM_SCATTER, 1);
-        // Always repropose after a scatter round: with the new velocities a proposer may accept pairs
-        // it had rejected, so the open count can only be known after this pass.
-        ReSmooth(dTime, dDelta, SMX_SIDM_REPROPOSE, 1);
+    double dPmaxPass = 0.0;
+    for (int iPass = 0; iPass < nSIDMPasses; ++iPass) {
+        iSIDMPass = iPass;
+        ReSmooth(dTime, dDelta, SMX_SIDM_PROPOSE_GATHER, 1); // also resets the sub-step state
         mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
+        if (st.nNotDone) {
+            nKNN += st.nNotDone;
+            Smooth(dTime, dDelta, SMX_SIDM_PROPOSE, 1, nNeighbors);
+            mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
+        }
+        if (bRateOnly) { // start of a run: only the rates (fDtSIDM) for the first gravity rungs; nothing scatters
+            print("SIDM: rates of {} particles (start of run), min dtSIDM {:.3e}\n", st.nActive, st.dtMinActive);
+            return;
+        }
+        if (iPass == 0 && nSIDMPasses == 1 && dPcap > 0.0 && st.fPmaxActive > dPcap) {
+            nSIDMPasses = std::min(1024, int(std::ceil(st.fPmaxActive / (0.95 * dPcap))));
+            iPass = -1; // discard these candidates; start again with dt / nSIDMPasses
+            continue;
+        }
+        dPmaxPass = std::max(dPmaxPass, st.fPmaxActive);
+        int nRoundsPass = 0;
+        while (st.nOpen > 0) {
+            if (++nRoundsPass > 64) {
+                print_warning("WARNING: SIDM: {} open candidates left after 64 rounds; dropped\n", st.nOpen);
+                break;
+            }
+            ReSmooth(dTime, dDelta, SMX_SIDM_SCATTER, 1);
+            // Always repropose after a scatter round: with the new velocities a proposer may accept pairs
+            // it had rejected, so the open count can only be known after this pass.
+            ReSmooth(dTime, dDelta, SMX_SIDM_REPROPOSE, 1);
+            mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
+        }
+        nRounds += nRoundsPass;
     }
+    const int nPasses = nSIDMPasses;
+    nSIDMPasses = 1;
+    iSIDMPass = 0;
     /* Next SIDM rung of the particles evaluated this sub-step (their velocities are final now) */
     /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
     // Coverage: summed SIDM step of the evaluated particles, in units of dDelta; over a run it should equal
@@ -154,7 +185,9 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     dCoverTotal += dCoverNow;
     const uint64_t nEvents = (st.nScatterTotal - std::min(nScatterPrev, st.nScatterTotal)) / 2;
     nScatterPrev = st.nScatterTotal;
-    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e} kNN {} rung {} cover {:.6e}\n", st.nActive, nEvents,
-          st.nScatterTotal / 2, nRounds, st.fPmaxActive, st.dtMinActive, nKNN, uRung, dCoverTotal);
-    if (st.fPmaxActive > 0.1) print_warning("WARNING: SIDM: max P_ij = {:.3f} > 0.1 (reduce dSIDMTimestepKappa or the time step)\n", st.fPmaxActive);
+    // max P: largest P_ij of the passes that scattered (with several passes, over dt / passes)
+    print("SIDM: active {} events {} (total {}) rounds {} max P {:.3e} min dtSIDM {:.3e} kNN {} rung {} cover {:.6e} passes {}\n", st.nActive, nEvents,
+          st.nScatterTotal / 2, nRounds, dPmaxPass, st.dtMinActive, nKNN, uRung, dCoverTotal, nPasses);
+    const double dPwarn = dPcap > 0.0 ? dPcap : 0.1;
+    if (dPmaxPass > dPwarn) print_warning("WARNING: SIDM: max P_ij = {:.3f} > {:.3f}\n", dPmaxPass, dPwarn);
 }
