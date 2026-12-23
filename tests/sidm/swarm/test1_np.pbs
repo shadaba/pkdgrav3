@@ -1,0 +1,19 @@
+#!/bin/bash
+# Test 1 (uniform box 32^3, 500 steps) on NP ranks x SZ threads (default 4 x 4: with -sz <= 3 MDL has no dedicated
+# MPI thread and hits the pre-existing assertion CacheRequestMessages[iCoreFrom] == nullptr, also in stock pkdgrav3),
+# then compares nScatter and velocities bitwise with the other rank counts in runs_swarm/$DIR (np1, np2, ...).
+#PBS -N sidm_t1_np
+#PBS -q workq
+#PBS -l select=1:ncpus=8:mpiprocs=4:mem=8gb
+#PBS -l walltime=0:30:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+PKD=${PKD:-$SIDM_ROOT/build_swarm_fix/pkdgrav3}
+T=$SIDM_ROOT/pkdgrav3/tests/sidm
+NP=${NP:-4}; SZ=${SZ:-4}
+R=$SIDM_ROOT/runs_swarm/${DIR:-test1_fix}; mkdir -p $R; cd $R; rm -rf np$NP np$NP.log
+echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1); binary $PKD; np $NP -sz $SZ"
+timeout 1200 mpirun $MPIRUN_ARGS --bind-to none -np $NP $PKD -sz $SZ $T/test1_box/test_box.py np$NP 32 500 0.002 > np$NP.log 2>&1
+echo "Test 1 np=$NP exit=$? $(grep -a 'TEST1 RESULT' np$NP.log)"
+unset PYTHONHOME
+$SIDM_ROOT/ana/bin/python $T/compare_npz.py test1 $(ls -d np[0-9]* | grep -v log)
