@@ -7,10 +7,11 @@
 #     old binary in test5_sched (free/s1m16k4, free/cdm; analyze_cosmo.py).
 #  C. (BOX=<binary>) the same run with the gather box centred on the active particles: bitwise against B, and the
 #     time of the SIDM passes (sidm_pass_times.sh) against B.
+#  D. (BOX) the same binary with SIDM_KNN_ONLY=1 (no gather pass; every active particle through the kNN pass).
 #PBS -N sidm_verify_fix
 #PBS -q workq
 #PBS -l select=1:ncpus=16:mpiprocs=4:mem=16gb
-#PBS -l walltime=4:00:00
+#PBS -l walltime=5:00:00
 #PBS -j oe
 E=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
 source $E
@@ -49,6 +50,11 @@ diff <(grep '^SIDM: active' $B/a/s1m16k4/run.log) <(grep '^SIDM: active' $B/b/s1
 if [ -n "${BOX:-}" ]; then
   run box $BOX
   cmp -s $B/a/s1m16k4/s1m16k4.00100 $B/box/s1m16k4/s1m16k4.00100 && echo "C: gather box bitwise identical to B" || echo "C: gather box DIFFERS from B"
+  # D. the same binary with SIDM_KNN_ONLY=1: every active particle through the kNN pass (no gather pass)
+  M0=$MPIRUN_ARGS; export SIDM_KNN_ONLY=1 MPIRUN_ARGS="$MPIRUN_ARGS -x SIDM_KNN_ONLY"
+  run knn $BOX
+  unset SIDM_KNN_ONLY; MPIRUN_ARGS=$M0
+  cmp -s $B/a/s1m16k4/s1m16k4.00100 $B/knn/s1m16k4/s1m16k4.00100 && echo "D: kNN only bitwise identical to B" || echo "D: kNN only DIFFERS from B"
 fi
 unset PYTHONHOME
 mkdir -p $B/cmp && cd $B/cmp && ln -sfn $SIDM_ROOT/runs_swarm/test5_sched/free/cdm cdm && ln -sfn $SIDM_ROOT/runs_swarm/test5_sched/free/s1m16k4 old && ln -sfn ../a/s1m16k4 fix
