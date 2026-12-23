@@ -4,8 +4,9 @@
 set -eu
 source "$(dirname "$(readlink -f "$0")")/swarm_env.sh"
 cd $SIDM_ROOT
-D=${2:-build_swarm}
-[ "${1:-}" = clean ] && rm -rf $D
+C=; [ "${1:-}" = clean ] && { C=1; shift; }
+D=${1:-build_swarm}
+if [ -n "$C" ]; then rm -rf $D; fi
 cmake -S pkdgrav3 -B $D -DCMAKE_BUILD_TYPE=Release -DTARGET_ARCHITECTURE=icelake-server \
       -DPython3_EXECUTABLE=$CONDA_PREFIX/bin/python -DCMAKE_PREFIX_PATH=$CONDA_PREFIX > $D.cmake.log 2>&1
 cmake --build $D -j 12 --target pkdgrav3 > $D.log 2>&1
