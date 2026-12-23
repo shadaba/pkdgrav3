@@ -25,14 +25,23 @@ run() {   # variant RUN EXTRA
   awk -v R=$1/$2 -v W=$(( $(date +%s) - t0 )) '/^Particles:/ && !b { b = $2 }
        /Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) }
        /Gravity Calculated, Wallclock/ { split($0, a, /Wallclock: | secs, Gflops:|, Total Gflop:/); g += a[2]; if (r0) { n++; t += a[2]; gf += a[4] } }
-       END { printf "%-16s %3d B  wall %5d s  gravity %6.1f s  rung 0: %d calls %.1f s %.0f Gflop %.0f Gflop/s\n", R, b, W, g, n, t, gf, gf/t }' $B/$1/$2/run.log
+       /Calculating Gravity/ { r0 = ($0 ~ /\(rung 0\)/) }  r0 && /%   syncing/ { sy += $8; ns++ }
+       END { printf "%-16s %3d B  wall %5d s  gravity %6.1f s  rung 0: %d calls %.1f s %.0f Gflop %.0f Gflop/s, syncing %.1f%%\n", R, b, W, g, n, t, gf, gf/t, sy/ns }' $B/$1/$2/run.log
 }
+P="bMemParticleID = True; bMemMass = True; bMemSoft = True; bMemGroups = True; bMemBall = True; bMemVelSmooth = True"
+if [ "${SET:-1}" = 1 ]; then
 run base cdm "$I"
 run sidm s1m16k4 "$I"
-run pad cdm "$I; bMemParticleID = True; bMemMass = True; bMemSoft = True; bMemGroups = True; bMemBall = True; bMemVelSmooth = True"
+run pad cdm "$I; $P"
 run acc cdm "$I; bMemAcceleration = True"
 run nosync s1m16k4 "$I; bSIDMSyncVel = False"
 run base2 cdm "$I"
+else   # SET=2: SIDM's slower gravity with sync (rung-0 syncing 23% vs 10%): layout (SIDM fields + acceleration) or sync code?
+run nosyncacc s1m16k4 "$I; bSIDMSyncVel = False; bMemAcceleration = True"
+run padacc cdm "$I; $P; bMemAcceleration = True"
+run sidm2 s1m16k4 "$I"
+exit 0
+fi
 unset PYTHONHOME
 mkdir -p $B/cmp && cd $B/cmp && ln -sfn ../base/cdm cdm && ln -sfn ../sidm/s1m16k4 sync && ln -sfn ../nosync/s1m16k4 nosync
 TEST5_L=12.5 $SIDM_ROOT/ana/bin/python $C/analyze_cosmo.py cdm sync nosync
