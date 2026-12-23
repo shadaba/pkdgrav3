@@ -736,13 +736,47 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   CDM and SIDM step by step (first two rung-0 steps of layout SET 1/2: max 17.4 @ t1 / 17.9 @ t4, avg 17.0 / 17.5 in
   all six runs). In SIDM one thread computes ~97% of the call while the average computes 65-80%: step 49 of the
   control, thread 9 computes 97.4%, while thread 10 does the most work (18.2 Gflop, avg 16.8) and still waits 30%.
-  The straggler is ~30% slower per flop, not overloaded. MDL: the main thread is the MPI thread, workers are
-  created in order and are not bound (hwloc binding only when -sz equals the node's CPU count).
+  The straggler is ~30% slower per flop, not overloaded [corrected below: not seen again; in sched128 the
+  slowest thread had the most work and sat on the slower socket]. MDL: the main thread is the MPI thread, workers
+  are created in order and are not bound (hwloc binding only when -sz equals the node's CPU count).
 - SIDM neighbour passes, pinned SIDM run of numa128, sub-steps by active particles (sums of "Smooth/ReSmooth
   Calculated" wall clock between "SIDM: active" lines): <100: 798 sub-steps 6 s; 1e2-1e3: 504, 10 s; 1e3-1e4: 996,
   37 s; 1e4-1e5: 1341, 145 s (0.11 s each, 5.6 passes, 17% of actives need the kNN fallback); >1e5: 301, 46 s.
 - sched128 (1802879): per-thread run-queue wait, CPU and clock (threadsched.sh), SIDM and CDM, threads placed by
   the kernel and pinned one per CPU.
+
+### 2026-12-24 (day): runs not reproducible -> race fixed; gravity slowdown re-measured; where the time goes
+- Mac 64^3 L12.5 sigma/m = 1 (cap 16, kappa 0.04, integer positions, -sz 8, 100 steps): two runs of one binary
+  diverged (first state difference at sub-step ~2400-3000 of ~5000; final events 39,484 vs 39,377). Cause: in the
+  proposal passes a sink hints min(2 fDtSIDM) to its neighbours through the combiner cache, and an active neighbour
+  also assigns its own fresh fDtSIDM in the same pass; owners combine incoming flushes at CacheCheck between
+  buckets, so the result depended on timing. a8900597: hints only to neighbours not active in the sub-step (their
+  fDtSIDM is not assigned in the pass). Two runs of the fixed binary: z = 0 snapshot bitwise identical, energy log
+  identical apart from the wall-clock column. Test 1 (no hints) unchanged: 16,422 events, velocities bitwise.
+- Gather box centred on the active particles of a bucket (not the bucket): Mac 64^3 z = 0 snapshot bitwise
+  identical to the fix alone; speed to be measured on swarm (verify_fix.pbs, with a SIDM_KNN_ONLY=1 test switch
+  that sends every active particle through the kNN pass). Mac timings of this round are not usable (a build and
+  Test 1 ran during one of the runs: every pass slowed, including those the change does not touch).
+- sched128 (1802879, compute-1-7, busy node: another user's 16-thread and ~10-thread jobs; 2 ranks x 8 threads,
+  same job, one after the other): CDM 24:24, SIDM 32:12 (+32%). Gravity 1239.4 vs 1281.7 s (+3.4%) for 150,901 vs
+  150,488 Gflop; rung 0 201 vs 187 Gflop/s (-7%). All threads 100% CPU, 0.0% run-queue wait, no SMT, no other
+  task on our CPUs; rank 0 on socket 0 (~3.2 GHz), rank 1 on socket 1 (~3.07 GHz, busier: user 70-73% vs 55-59%).
+  Slowest rung-0 thread (steps 18-26) t8/t9 with the most Gflop (+6%) on the slower socket.
+  Phases (pkdgrav3 Wallclock lines and .timing): SIDM passes 268.7 s (gather 194.1, kNN 26.7, scatter 14.5,
+  later rounds 32.6), domain decomposition +39 s, tree +30 s, gravity +42 s, drift +3 s, not logged +84 s
+  (~22 ms per sub-step: the SIDM stats services, PREPARE and COUNT, each a scan over all particles).
+- 256^3 L200 pipeline pair (1802863, 2 ranks x 16 threads, one after the other): rung 0 is 2156 calls with
+  identical work in both (3,559,870 vs 3,560,680 Gflop), 427 vs 383 Gflop/s (-10%): +965 s, 31% of the SIDM
+  overhead (+3065 s). By blocks of ~215 steps the SIDM / CDM time ratio is 0.95 (first block, z > ~3), then
+  1.05-1.20. Load imbalance the same in both (computing avg 76.1 / 74.9%, Gflop max/avg 1.058 both; slowest
+  thread varies). Deeper rungs (SIDM 1,120 extra calls from the dtSIDM rung limiter) cost only 3 s of gravity.
+  Overhead: SIDM passes 1188 s (gather 952: 432 ms per rung-0 sub-step with ~1.06M active), gravity +968 s,
+  domain decomposition +317 s, tree +259 s (862 extra builds and the bigger record), checkpoint +41 s, drift +30 s,
+  not logged ~262 s. Per-pass fixed cost scales with particles per thread: gather with ~10 active 7.4 ms at 128^3
+  (131k particles per thread), 29.8 ms at 256^3 (559k).
+- The two runs of each pair ran at different times on shared nodes, so the gravity ratio mixes the code with
+  the node load. side128.pbs (1802882, queued): CDM and SIDM at the same time on one node, each on its own 16
+  CPUs (half from each socket), then the sets swapped; rung-0 time ratio call by call.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
