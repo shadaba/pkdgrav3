@@ -11,6 +11,7 @@
 #else
     #include "pkd_config.h"
 #endif
+#include <cassert>
 #include <cmath>
 #include <algorithm>
 #include "sidm/sidm.h"
@@ -29,7 +30,7 @@ static inline TinyVector<double, 3> sidmVel(const sidmParams& S, particleStore::
 }
 
 /* Kernel density and 1D velocity dispersion of particle P from its neighbour list, in float (as the float fields
-** that held them did); sets ball() = fBall. */
+** that held them did) */
 static void sidmDensitySigma(PKD pkd, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, float& fRho, float& fSigV) {
     const double ih = 2.0 / fBall; // fBall = 2h
     double rho = 0.0;
@@ -44,7 +45,6 @@ static void sidmDensitySigma(PKD pkd, particleStore::ParticleReference& P, float
         vsum += mw * v;
         v2sum += mw * dot(v, v);
     }
-    P.set_ball(fBall);
     fRho = rho;
     double sig2 = 0.0;
     if (rho > 0.0) {
@@ -68,8 +68,20 @@ static float sidmDtSIDM(const sidmParams& S, float fRho, float fSigV) {
 void sidmDensity(particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, SMF* smf) {
     float fRho, fSigV;
     sidmDensitySigma(smf->pkd, P, fBall, nSmooth, nnList, fRho, fSigV);
+    P.set_ball(fBall); // a field of its own only with bMemBall (tests/sidm/phase1/check_density.py)
     P.set_density(fRho);
     P.sidm().fDtSIDM = sidmDtSIDM(smf->sidm, fRho, fSigV);
+}
+
+/* Local index of a particle of this thread (a combine's destination) */
+static inline int32_t sidmLocalIndex(PKD pkd, const void* p) {
+    return int32_t((static_cast<const char*>(p) - reinterpret_cast<const char*>(pkd->Particle(0))) / ptrdiff_t(pkd->particles.ParticleSize()));
+}
+/* Slot of the active particle P in the sub-step's list (sidm/sidm_work.h), set by the loop over due[] that called the pass */
+static inline int32_t sidmSlot(PKD pkd, particleStore::ParticleReference& P) {
+    const int32_t j = pkd->sidmw.iSlot;
+    assert(j >= 0 && size_t(j) < pkd->sidmw.due.size() && pkd->sidmw.due[j] == sidmLocalIndex(pkd, &P));
+    return j;
 }
 
 /*
@@ -78,7 +90,8 @@ void sidmDensity(particleStore::ParticleReference& P, float fBall, int nSmooth, 
 */
 static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, bool) {
     auto& ps = P.sidm();
-    const double dt = S.dDtFrac * (S.bElapsed ? S.dDelta * double(ps.fElapsed) : S.dDelta / double(uint64_t(1) << P.rung()));
+    const int32_t j = sidmSlot(pkd, P);
+    const double dt = S.dDtFrac * (S.bElapsed ? S.dDelta * double(pkd->sidmw.dueElapsed[j]) : S.dDelta / double(uint64_t(1) << P.rung()));
     const double ih = 2.0 / fBall;
     const uint64_t idP = P.order();
     const TinyVector<double, 3> vP = sidmVel(S, P);
@@ -111,13 +124,9 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
     if (float(pmax) > pkd->sidmw.fPmax) pkd->sidmw.fPmax = pmax; // the stats' max over the proposers (float, as before)
     if (nOpen) ps.uFlags |= SIDM_FLAG_PROPOSER;
     else ps.uFlags &= ~SIDM_FLAG_PROPOSER;
-    ps.uFlags = sidmSetNOpen(ps.uFlags, nOpen);
+    pkd->sidmw.dueOpen[j] = uint16_t(nOpen);
 }
 
-/* Local index of a particle of this thread (a combine's destination) */
-static inline int32_t sidmLocalIndex(PKD pkd, const void* p) {
-    return int32_t((static_cast<const char*>(p) - reinterpret_cast<const char*>(pkd->Particle(0))) / ptrdiff_t(pkd->particles.ParticleSize()));
-}
 static void sidmKeyMin(PKD pkd, void* dst, const void* src) {
     auto P1 = pkd->particles[static_cast<PARTICLE*>(dst)];
     auto P2 = pkd->particles[static_cast<const PARTICLE*>(src)];
@@ -160,12 +169,12 @@ static void sidmHintNeighbours(PKD pkd, const sidmParams& S, particleStore::Part
     }
 }
 
-static_assert(sizeof(SIDMFIELDS) == 32, "modules/PKDGRAV.py reads SIDMFIELDS as 8 x 4 bytes");
+static_assert(sizeof(SIDMFIELDS) == 24, "modules/PKDGRAV.py reads SIDMFIELDS as 6 x 4 bytes");
 
 /*
 ** SMX_SIDM_PROPOSE_GATHER resets the sub-step state and makes the first proposal of every active particle
 ** (sidm/sidm_knn.cxx); SMX_SIDM_PROPOSE (stock kNN) handles those not done (nSIDMNeighbors > nSmooth only).
-** Both set ball and fDtSIDM.
+** Both keep the kNN radius as the gather radius of the later rounds (sidm/sidm_work.h) and set fDtSIDM.
 */
 /* The resets of the passes visit the marked blocks only (sidm/sidm_work.h): no other particle holds
 ** sub-step state. They write a particle only where a value changes. */
@@ -176,7 +185,7 @@ static void sidmResetSubStep(PKD pkd) {
         auto& s = p.sidm();
         if (s.uKey != SIDM_NO_KEY) s.uKey = SIDM_NO_KEY;
         if (s.uLastKey != 0) s.uLastKey = 0;
-        const uint32_t f = s.uFlags & (SIDM_FLAG_DUE | SIDM_RUNG_MASK);
+        const uint32_t f = s.uFlags & (SIDM_FLAG_DUE | SIDM_KEEP);
         if (f != s.uFlags) s.uFlags = f;
     });
 }
@@ -204,6 +213,7 @@ void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, 
     const sidmParams& S = smf->sidm;
     float fRho, fSigV;
     sidmDensitySigma(pkd, P, fBall, nSmooth, nnList, fRho, fSigV);
+    pkd->sidmw.dueBall[sidmSlot(pkd, P)] = fBall;
     auto& ps = P.sidm();
     ps.fDtSIDM = sidmDtSIDM(S, fRho, fSigV);
     sidmCandidates(pkd, S, P, fBall, nSmooth, nnList, true);
@@ -212,7 +222,7 @@ void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, 
 }
 
 /*
-** SMX_SIDM_REPROPOSE: later rounds (gather within ball; only particles that proposed last round)
+** SMX_SIDM_REPROPOSE: later rounds (gather within the kNN radius of round 1; only particles that proposed last round)
 */
 void SmoothHelperSIDMRepropose::init(void* pIn) {
     auto p = pkd->particles[static_cast<PARTICLE*>(pIn)];
@@ -243,7 +253,7 @@ void SmoothHelperSIDMScatter::combine(void* dst, const void* src, const void* ke
     auto P2 = pkd->particles[static_cast<const PARTICLE*>(src)];
     if (P2.sidm().uFlags & SIDM_FLAG_SCATTERED) {
         P1.velocity() = P2.velocity();
-        P1.sidm().nScatter = P2.sidm().nScatter;
+        P1.sidm().uFlags = (P1.sidm().uFlags & ~SIDM_NSCATTER_MASK) | (P2.sidm().uFlags & SIDM_NSCATTER_MASK); // its count
         P1.sidm().uLastKey = P2.sidm().uLastKey;
         pkd->sidmw.mark(sidmLocalIndex(pkd, dst)); // marked already (it held the key); kept for safety
     }
@@ -284,8 +294,8 @@ void sidmScatter(particleStore::ParticleReference& P, float fBall, int nSmooth, 
         const TinyVector<double, 3> e(sth * cos(phi), sth * sin(phi), cth);
         P.velocity() = vcm + (mj / M) * vrel * e - si;
         Q.velocity() = vcm - (mi / M) * vrel * e - sj;
-        ++ps.nScatter;
-        ++qs.nScatter;
+        ps.uFlags = sidmAddScatter(ps.uFlags);
+        qs.uFlags = sidmAddScatter(qs.uFlags);
         pkd->sidmw.nScatterSum += 2; // the counts summed by ServiceSIDMStats
         ps.uLastKey = k;
         qs.uLastKey = k;

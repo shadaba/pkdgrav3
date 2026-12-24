@@ -144,14 +144,13 @@ struct SIDMKEY {
 };
 static_assert(sizeof(SIDMKEY) == 8 && alignof(SIDMKEY) == 4);
 
-// Self-interacting dark matter (SIDM) per-particle state; see sidm/sidm.h.
+// Self-interacting dark matter (SIDM) per-particle state; see sidm/sidm.h. What only the active particles of a
+// sub-step need (gather radius, SIDM step, open candidates) is kept with the sub-step's list (sidm/sidm_work.h).
 struct SIDMFIELDS {
     BOOST_HANA_DEFINE_STRUCT(SIDMFIELDS, (SIDMKEY, uKey), // best remaining candidate pair key this round (UINT64_MAX: none)
                              (SIDMKEY, uLastKey),         // key of the last scatter of this particle this sub-step (0: none)
                              (float, fDtSIDM),            // SIDM time step limit (code time units)
-                             (uint32_t, nScatter),        // cumulative number of scatters
-                             (uint32_t, uFlags),          // flags (SIDM_FLAG_*, sidm/sidm.h)
-                             (float, fElapsed));          // SIDM step of this sub-step (dtGrav / q), in units of dDelta
+                             (uint32_t, uFlags));         // flags and the cumulative number of scatters (sidm/sidm.h)
 };
 
 //! \brief Enumerates all of the optional fields in a PARTICLE

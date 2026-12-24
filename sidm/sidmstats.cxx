@@ -29,13 +29,12 @@ static inline void sidmClear(particleStore::ParticleReference& p, uint32_t uKeep
 static void sidmPrepare(PKD pkd, const SIDMStatsInput& in, SIDMStats& out) {
     auto& W = pkd->sidmw;
     const int32_t nLocal = pkd->Local();
-    W.due.clear();
-    W.dueBucket.clear();
+    W.clear_due();
     if (in.bFull || !W.bInit) {
         uint64_t n = 0;
         for (auto& p : pkd->particles) {
-            sidmClear(p, SIDM_RUNG_MASK);
-            if (p.is_dark()) n += p.sidm().nScatter;
+            sidmClear(p, SIDM_KEEP);
+            if (p.is_dark()) n += sidmNScatter(p.sidm().uFlags);
         }
         for (auto b : W.blocks) W.marked[b] = 0;
         W.blocks.clear();
@@ -65,6 +64,7 @@ static void sidmPrepare(PKD pkd, const SIDMStatsInput& in, SIDMStats& out) {
                 out.iMaxRungActive = std::max(out.iMaxRungActive, int32_t(p.rung()));
                 auto& s = p.sidm();
                 bool bDue = true;
+                float fElapsed = 0.0f; // the SIDM step of this sub-step, kept in the particle's slot (sidm/sidm_work.h)
                 if (in.bElapsed) {
                     /* Random thinning, at the end of each gravity step dtGrav: evaluate with probability
                     ** q = min(1, dtGrav / T), T = min(fDtSIDM, dMaxGravSteps dtGrav), and then over
@@ -85,13 +85,13 @@ static void sidmPrepare(PKD pkd, const SIDMStatsInput& in, SIDMStats& out) {
                     }
                     const uint64_t id = p.order();
                     bDue = q >= 1.0 || sidmUniform(sidmHash(in.uSeed, in.uStep, id, id, SIDM_STREAM_THIN)) < q;
-                    s.fElapsed = dtGrav / q;
+                    fElapsed = dtGrav / q;
                     if (bDue) s.uFlags = (s.uFlags & ~SIDM_RUNG_MASK) | (uint32_t(std::min(iRung, 63)) << SIDM_RUNG_SHIFT);
                 }
                 if (!bDue) continue;
-                out.dCover += in.bElapsed ? double(s.fElapsed) : 1.0 / double(uint64_t(1) << p.rung());
+                out.dCover += in.bElapsed ? double(fElapsed) : 1.0 / double(uint64_t(1) << p.rung());
                 s.uFlags |= SIDM_FLAG_DUE;
-                W.due.push_back(i);
+                W.add_due(i, fElapsed);
                 W.mark(i);
             }
             if (W.due.size() > nDue0) W.dueBucket.push_back(int32_t(nDue0));
@@ -107,12 +107,11 @@ static void sidmFinish(PKD pkd) {
     auto& W = pkd->sidmw;
     W.for_marked(pkd->Local(), [pkd](int32_t i) {
         auto p = pkd->particles[i];
-        sidmClear(p, SIDM_RUNG_MASK);
+        sidmClear(p, SIDM_KEEP);
     });
     for (auto b : W.blocks) W.marked[b] = 0;
     W.blocks.clear();
-    W.due.clear();
-    W.dueBucket.clear();
+    W.clear_due();
 }
 
 int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut) {
@@ -134,12 +133,13 @@ int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut)
         return sizeof(output);
     }
     if (in.iMode == SIDMStatsInput::PREPARE) sidmPrepare(pkd, in, out);
-    for (auto i : pkd->sidmw.due) {
-        auto p = pkd->particles[i];
+    const auto& W = pkd->sidmw;
+    for (size_t j = 0; j < W.due.size(); ++j) {
+        auto p = pkd->particles[W.due[j]];
         const auto& s = p.sidm();
         ++out.nActive;
         if (!(s.uFlags & SIDM_FLAG_DONE)) ++out.nNotDone;
-        if (s.uFlags & SIDM_FLAG_PROPOSER) out.nOpen += sidmNOpen(s.uFlags);
+        if (s.uFlags & SIDM_FLAG_PROPOSER) out.nOpen += W.dueOpen[j];
         if (s.fDtSIDM > 0.0f) out.dtMinActive = std::min(out.dtMinActive, double(s.fDtSIDM));
     }
     out.fPmaxActive = pkd->sidmw.fPmax;

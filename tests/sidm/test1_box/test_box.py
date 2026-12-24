@@ -56,7 +56,7 @@ for k in range(nsteps):
     msr.sidm_scatter(time=t0 + k * gdt, delta=gdt)
 tw = wall.time() - tw
 v1, s1 = state()
-nscat_p = s1[:, 5].view(np.uint32).astype(np.int64)  # SIDMFIELDS column 5 = nScatter (see PKDGRAV.get_array)
+nscat_p = (s1[:, 5].view(np.uint32) >> 12).astype(np.int64)  # SIDMFIELDS column 5 = uFlags, nScatter in bits 12-31 (see PKDGRAV.get_array)
 N_scat = nscat_p.sum() / 2
 N_exp = 0.5 * n * 1.0 * nsteps * gdt
 dP = np.linalg.norm(m * v1.sum(0) - P0) / norm

@@ -733,14 +733,16 @@ void smSmooth(SMX smx, SMF* smf) {
         }
         break;
     case SMX_SIDM_PROPOSE:
-        /* kNN fallback: the active particles that SMX_SIDM_PROPOSE_GATHER did not handle */
-        for (auto i : pkd->sidmw.due) {
-            auto p = pkd->particles[i];
+        /* kNN fallback: the active particles that SMX_SIDM_PROPOSE_GATHER did not handle (j: slot, sidm/sidm_work.h) */
+        for (int32_t j = 0; j < int32_t(pkd->sidmw.due.size()); ++j) {
+            auto p = pkd->particles[pkd->sidmw.due[j]];
             if (!(p.sidm().uFlags & SIDM_FLAG_DONE)) {
+                pkd->sidmw.iSlot = j;
                 smSmoothSingle(smx, smf, p, ROOT, 0);
                 pkd->mdl->CacheCheck();
             }
         }
+        pkd->sidmw.iSlot = -1;
         break;
     default:
         for (auto& p : pkd->particles) {
@@ -962,24 +964,28 @@ uint64_t smReSmooth(SMX smx, SMF* smf, int iSmoothType) {
         nSmoothed = sidmProposeKnn(smx, smf); /* sidm/sidm_knn.cxx */
         break;
     case SMX_SIDM_REPROPOSE:
-        /* Only active particles propose (sidm/sidm_work.h lists them) */
-        for (auto i : pkd->sidmw.due) {
-            auto p = pkd->particles[i];
+        /* Only active particles propose (sidm/sidm_work.h lists them; j: slot), within their kNN radius */
+        for (int32_t j = 0; j < int32_t(pkd->sidmw.due.size()); ++j) {
+            auto p = pkd->particles[pkd->sidmw.due[j]];
             if (p.sidm().uFlags & SIDM_FLAG_PROPOSER) {
-                smReSmoothSingle(smx, smf, p, p.ball());
+                pkd->sidmw.iSlot = j;
+                smReSmoothSingle(smx, smf, p, pkd->sidmw.dueBall[j]);
                 nSmoothed++;
             }
         }
+        pkd->sidmw.iSlot = -1;
         break;
     case SMX_SIDM_SCATTER:
         /* The proposers that hold a key; returns their number */
-        for (auto i : pkd->sidmw.due) {
-            auto p = pkd->particles[i];
+        for (int32_t j = 0; j < int32_t(pkd->sidmw.due.size()); ++j) {
+            auto p = pkd->particles[pkd->sidmw.due[j]];
             if (p.sidm().uKey != SIDM_NO_KEY && (p.sidm().uFlags & SIDM_FLAG_PROPOSER)) {
                 nSmoothed++;
-                smReSmoothSingle(smx, smf, p, p.ball());
+                pkd->sidmw.iSlot = j;
+                smReSmoothSingle(smx, smf, p, pkd->sidmw.dueBall[j]);
             }
         }
+        pkd->sidmw.iSlot = -1;
         break;
 
     case SMX_SN_FEEDBACK:

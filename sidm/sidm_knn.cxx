@@ -173,8 +173,10 @@ uint64_t sidmProposeKnn(SMX smx, SMF* smf) {
     TinyVector<double, 3> rLast(0.0);
 
     uint64_t nSmoothed = 0;
-    for (auto i : pkd->sidmw.due) {
-        auto p = pkd->particles[i];
+    auto& W = pkd->sidmw;
+    for (int32_t j = 0; j < int32_t(W.due.size()); ++j) {
+        auto p = pkd->particles[W.due[j]];
+        W.iSlot = j;
         /* smSmoothSingle: move the queue to this particle and search */
         auto p_r = p.position();
         if (smx->bPeriodic) {
@@ -212,6 +214,7 @@ uint64_t sidmProposeKnn(SMX smx, SMF* smf) {
         pkd->mdl->CacheCheck();
         ++nSmoothed;
     }
+    W.iSlot = -1;
 
     /* smSmoothFinish: release the remote entries, clear the flag of the local ones */
     for (int i = 0; i < k; ++i) {

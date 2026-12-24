@@ -74,7 +74,7 @@ for k in range(nsteps):
     msr.sidm_scatter(time=t0 + k * gdt, delta=gdt)
 tw = wall.time() - tw
 v1, s1 = state()
-nsc = s1[:, 5].view(np.uint32).astype(np.int64)  # SIDMFIELDS column 5 = nScatter (see PKDGRAV.get_array)
+nsc = (s1[:, 5].view(np.uint32) >> 12).astype(np.int64)  # SIDMFIELDS column 5 = uFlags, nScatter in bits 12-31 (see PKDGRAV.get_array)
 fdt = s1[:, 4].astype(np.float64)              # column 4 = fDtSIDM
 dtr = fdt / KAPPA                              # fDtSIDM * Gamma(=1) / kappa
 from scipy.spatial import cKDTree

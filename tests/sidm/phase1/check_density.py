@@ -28,7 +28,7 @@ fn = os.path.join(outdir, 'box16.std')
 write_tipsy_dark(fn, pos, vel, mass)
 
 KAPPA, SIGMA_M = 0.04, 1.0
-time = msr.load(fn, bDoSIDM=True, bPeriodic=True, bEwald=False, bDoGravity=False, nSIDMNeighbors=NS, bDoDensity=True,  # density field
+time = msr.load(fn, bDoSIDM=True, bPeriodic=True, bEwald=False, bDoGravity=False, nSIDMNeighbors=NS, bDoDensity=True, bMemBall=True,  # density, ball fields
                 dSIDMCrossSection=SIGMA_M, dSIDMVelScale=0.0, dSIDMTimestepKappa=KAPPA)
 msr.domain_decompose()
 msr.build_tree()

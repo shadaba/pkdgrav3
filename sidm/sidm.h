@@ -27,7 +27,8 @@
 **  SMX_SIDM_PROPOSE_GATHER (round 1; combiner cache on the neighbours): resets the sub-step state and finds the
 **    nSIDMNeighbors nearest dark particles of every active particle (sidm/sidm_knn.cxx; SMX_SIDM_PROPOSE, the
 **    stock kNN pass, only when nSIDMNeighbors > nSmooth). It
-**    stores ball() = fBall and sidm().fDtSIDM (from the kernel density and velocity dispersion) for the active particle i,
+**    keeps fBall (the gather radius of the later rounds, sidm/sidm_work.h) and stores sidm().fDtSIDM (from the kernel
+**    density and velocity dispersion) for the active particle i,
 **    then for every neighbour j evaluates, from i's side,
 **        P_ij = 1/2 m_j (sigma(v)/m) v W(r_ij, h_i) dt_i      (physical v, physical W, dt_i of i's rung)
 **    The pair is evaluated again from j's side when j is active, hence the 1/2.
@@ -35,12 +36,12 @@
 **    K_ij = K(seed, step, id_i, id_j). A candidate is still open while K_ij > uLastKey of both
 **    particles (uLastKey: key of the particle's last scatter in this sub-step). Every particle keeps
 **    the minimum open key it takes part in (combine = min).
-**  SMX_SIDM_SCATTER (gather within ball()):
+**  SMX_SIDM_SCATTER (gather within fBall):
 **    an active i whose key K is its own proposal (i->j) and for which j holds the same key scatters
 **    with j: isotropic in the CM frame, in double precision,
 **        v_i' = v_cm + m_j/(m_i+m_j) |v_ij| e,   v_j' = v_cm - m_i/(m_i+m_j) |v_ij| e,
 **    and sets uLastKey = K on both. Only the proposer applies the scatter.
-**  SMX_SIDM_REPROPOSE (rounds 2, 3, ...; gather within ball(); only particles that proposed):
+**  SMX_SIDM_REPROPOSE (rounds 2, 3, ...; gather within fBall; only particles that proposed):
 **    recomputes the open candidates with the current velocities, then SMX_SIDM_SCATTER again,
 **    until no particle holds an open key. Each round executes at least the globally smallest open
 **    key, and in practice nearly all of them, so few rounds are needed when P_ij << 1.
@@ -100,18 +101,21 @@ constexpr uint32_t SIDM_FLAG_DUE = 8u;       // the particle's SIDM step ends at
 constexpr int SIDM_RUNG_SHIFT = 4;           // uFlags bits 4..9: gravity rung at the particle's last SIDM evaluation
 constexpr uint32_t SIDM_RUNG_MASK = 63u << SIDM_RUNG_SHIFT;
 constexpr uint32_t SIDM_FLAG_INQ = 1u << 11; // in the priority queue of the kNN pass (sidm/sidm_knn.cxx): only during it
-constexpr int SIDM_NOPEN_SHIFT = 16;         // uFlags bits 16..31: open candidates this particle proposed (minus the one it executed)
+constexpr int SIDM_NSCATTER_SHIFT = 12;      // uFlags bits 12..31: cumulative number of scatters (sidmNScatter)
+constexpr uint32_t SIDM_NSCATTER_MASK = ~((1u << SIDM_NSCATTER_SHIFT) - 1);
+constexpr uint32_t SIDM_KEEP = SIDM_RUNG_MASK | SIDM_NSCATTER_MASK; // the uFlags bits kept from one sub-step to the next
 /* A particle takes an SIDM step at this sub-step (see MSR::SIDMScatter) */
 template <typename P>
 static inline bool sidmActive(const P& p) {
     return p.is_dark() && (p.sidm().uFlags & SIDM_FLAG_DUE);
 }
 
-static inline uint32_t sidmNOpen(uint32_t uFlags) {
-    return uFlags >> SIDM_NOPEN_SHIFT;
+/* The cumulative number of scatters in the top bits of uFlags; it stops at its largest value (2^20 - 1) */
+static inline uint32_t sidmNScatter(uint32_t uFlags) {
+    return uFlags >> SIDM_NSCATTER_SHIFT;
 }
-static inline uint32_t sidmSetNOpen(uint32_t uFlags, uint32_t n) {
-    return (uFlags & ((1u << SIDM_NOPEN_SHIFT) - 1)) | (n << SIDM_NOPEN_SHIFT);
+static inline uint32_t sidmAddScatter(uint32_t uFlags) {
+    return (uFlags & SIDM_NSCATTER_MASK) == SIDM_NSCATTER_MASK ? uFlags : uFlags + (1u << SIDM_NSCATTER_SHIFT);
 }
 
 /* Cubic spline M4 kernel W(r,h), normalised in 3D; r2 = r^2, ih = 1/h. */
