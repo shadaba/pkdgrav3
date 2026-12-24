@@ -880,6 +880,54 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   csmTime2Exp root finds, although only rungs up to ~8 hold particles. Upstream's own CalculateKickParameters took
   2.6 s. About 1% of the 128^3 runs' wall time (3941 sub-steps x ~6 ms); to bound by the deepest occupied rung later.
 
+### 2026-12-24 (evening): own kNN pass, sync factors for the rungs in use, 84-B particle
+- Own kNN pass (48d831a5, sidm/sidm_knn.cxx): SMX_SIDM_PROPOSE_GATHER now runs smSmooth's kNN search over the
+  sub-step's active particles (pkd->sidmw.due, one queue carried from one to the next). A local particle in the
+  queue is flagged with SIDM_FLAG_INQ (uFlags bit 11) instead of clearing pkdgrav3's "marked", so there is no
+  per-call scan of all particles; remote ones use the hash of pqSearch. The bucket gather (sidm_node.cxx,
+  SIDM_FLAG_BALL, SIDM_GATHER_MARGIN) is removed; the stock kNN pass stays only for nSIDMNeighbors > nSmooth.
+  Same order of particles, same queue carry-over and distances as the stock pass, so results are bitwise those
+  of SIDM_KNN_ONLY=1. Mac: Test 1 (-sz 4) nScatter and velocities identical to the list build with SIDM_KNN_ONLY=1.
+- Sync factors (9b4692ff): computed after PREPARE, which reports the deepest rung of the active dark particles
+  (a max over ranks; gravity changes only the rungs of active particles, the others are shallower; every particle
+  synced is dark), for the rungs up to it only, and the integral for tau = 0 is skipped (K(t0, 0) = +0 exactly:
+  GSL qag over a zero-length interval, the closed forms subtract equal terms; csmTime2Exp keeps no state). From
+  2 x 64 integrals per sub-step to at most 2 x uRung + (deepest - uRung + 1). Not iCurrMaxRung: after a restart
+  it is set only by the next gravity with an opening kick. Python driver: no sync (dStep = -1).
+- 12 B less per particle (3fb628f5): the kernel density and 1D dispersion of a proposal only set its time step, so
+  they are locals (in float, as the fields were: fDtSIDM unchanged); the largest P_ij of a proposal pass is a
+  per-thread max (sidmWork::fPmax; rounding to float is monotonic, so the max is unchanged). No density field for
+  SIDM; SIDMFIELDS 40 -> 32 B. PKDGRAV.py reads 8 columns (4 fDtSIDM, 5 nScatter). SMX_SIDM_DENSITY (Phase 1
+  diagnostic) stores ball, density (needs bDoDensity) and fDtSIDM. Tests: check_density.py recovers sigma_1D from
+  fDtSIDM (constant sigma/m); Test 1v recomputes rho_hat, sigma_hat for its time-step check (periodic cKDTree, 20,000
+  particles, velocities before the last step); Tests 1 and 1v no longer print max P_ij (the SIDM lines have it).
+  Mac (-sz 4): Test 1 104 -> 96 B per particle (double positions, padded to 8), nScatter, velocities and all 500
+  SIDM lines identical; Phase 1 PASS (sigma_1D vs brute force 1.6e-7); Test 1v 160^3 W = 1 and constant: PASS,
+  events and chi^2 as on 2026-12-17 (-1.43 / -0.06 sigma, chi^2 17.0 / 11.1), time step vs formula 2.3e-7 / 1.8e-7
+  (was 5.9e-8 from the stored float values; now double brute force against the float ones).
+- Swarm checks, verify_bitwise.pbs (new; 128^3 L12.5 s1m16k4, 2 ranks x 8 threads, integer positions, against
+  test5_fix/knn = SIDM_KNN_ONLY=1; kNN count masked): kNN pass 1802933, sync 1802934, trim 1802935 + 1802952 (Test 1
+  again with the trim tree's scripts: the first run took the main clone's test_box.py, which reads nScatter from the
+  old column 7, and reported 0 events; its velocities were bitwise right). All three: z = 0 snapshot bitwise
+  identical, 3912 / 3912 SIDM lines identical, Test 1 PASS on 1, 2, 4 ranks, bitwise across them and to
+  2026-12-23 (16422 events). SIDM passes (sidm_pass_times.sh): 136.6 s (stock kNN for all) -> 91.2 / 95.4 / 87.6 s
+  (172.3 s with the gather, verify_list); 84 B per particle ("Particles:" line), max RSS 1.885 -> 1.874 GB per rank.
+  Sync integrals, counted from the rung tables of the log (2 per rung below the sub-step's rung, 1 per rung from it
+  to the deepest): 500,608 -> 43,924 over the run (11.2 per sub-step; deepest rung 4-8).
+- Side by side, side2.pbs 1802936 (compute-1-7, CDM and SIDM of the trim build at the same time, 2 ranks x 7 threads
+  on 14 CPUs each, sets swapped for round 2; phases summed from the log, other = wall - timed phases):
+  | run | wall | sub-steps | gravity | SIDM passes | domain | tree | drift | other | max RSS / rank |
+  | CDM 1 | 1553 | 4486 | 1308 | 0 | 32 | 114 | 9 | 90 (20 ms / sub-step) | 1.598 GB |
+  | SIDM 1 | 2104 | 3941 | 1631 | 114 | 77 | 158 | 15 | 109 (28 ms) | 1.644 GB |
+  | CDM 2 | 1583 | 4486 | 1318 | 0 | 36 | 121 | 10 | 99 (22 ms) | 1.599 GB |
+  | SIDM 2 | 2105 | 3941 | 1613 | 110 | 80 | 169 | 17 | 118 (30 ms) | 1.643 GB |
+  SIDM / CDM wall 1.355 and 1.330 (side_cs, a8900597-era build: 1.467 and 1.579, with SIDM passes 345 / 443 s and
+  other 54-57 ms per sub-step). Rung-0 gravity SIDM / CDM 1.301 and 1.253 for the same Gflop (ratio 1.0007).
+  SIDM's extra 551 s (round 1): gravity +323, passes +114, domain + tree +89, drift +6, other +19. Gravity, domain
+  decomposition and tree builds move or read whole particles, 84 B against CDM's 36 B: the likely cause of most of
+  it (not yet tested). Memory: +46 MB per rank (+44 B per particle; record difference 48 B). 2048^3 L200: CDM 74.5
+  B per particle (sim_81) + ~48-53 B -> ~123-128 B, 1.06-1.10 TB, 74-76% of 3 nodes x 480 GB (was 1.21 TB, 84%).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
