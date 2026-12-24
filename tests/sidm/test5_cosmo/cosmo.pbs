@@ -2,6 +2,7 @@
 # SIDM Test 5: L = 12.5 Mpc/h, 128^3, z = 99 -> 0, CDM vs sigma/m = 1 and 10 cm^2/g (-v RUN=cdm|s1|s10).
 # s1m<N> / s10m<N>: same with dSIDMMaxGravSteps = N (thinning cap); suffix k<D>: dSIDMTimestepKappa = 0.0D.
 # vd<S0>w<W>: velocity-dependent sigma/m = S0 / (1 + v^2/W^2)^2 cm^2/g (W in km/s, e.g. vd10w100, vd1w1e5).
+# s0: sigma/m = 1e-12 cm^2/g (every SIDM pass runs, nothing scatters, no SIDM rung limit: CDM's trajectories).
 # Suffix u: a snapshot at every step (for rate_check.py). -v PKD=<binary> overrides $PKDGRAV3.
 # Same ICs, cosmology and accuracy as tests/sidm/phase0/cdm128.par; P(k) every 10 steps, snapshot at z = 0.
 # Halos are found afterwards by analyze_cosmo.py (pkdgrav3's .fofstats came out empty with bNewKDK).
@@ -21,6 +22,7 @@ echo "node: $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 rev-parse --short HEAD
 sed -e "s/^achOutName .*/achOutName = \"$RUN\"/" $T/phase0/cdm128.par > run.par
 case $RUN in
   cdm) ;;
+  s0)  printf 'bDoSIDM = True\ndSIDMCrossSection = 1e-12\n' >> run.par ;;
   s1)  printf 'bDoSIDM = True\ndSIDMCrossSection = 1.0\n' >> run.par ;;
   s10) printf 'bDoSIDM = True\ndSIDMCrossSection = 10.0\n' >> run.par ;;
   s1m*)  printf 'bDoSIDM = True\ndSIDMCrossSection = 1.0\ndSIDMMaxGravSteps = %s\n' $(N=${RUN#s1m}; echo ${N%%k*}) >> run.par ;;
