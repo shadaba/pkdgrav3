@@ -1,0 +1,49 @@
+#!/bin/bash
+# A code change that must not change results, checked on swarm (qsub -v PKD=<binary>,NAME=<name>,REF=<run dir>):
+#  A. Test 1 (uniform box 32^3, 500 steps) on 1, 2 and 4 ranks with $PKD: PASS, bitwise identical across rank counts
+#     and to the reference of 2026-12-23 (runs_swarm/test1_box).
+#  B. Test 5 s1m16k4 (128^3 L12.5, integer positions, 2 ranks x 8 threads) in runs_swarm/test5_$NAME: z = 0 snapshot
+#     and SIDM lines bitwise identical to the run in $REF (the kNN count, which only says how many particles went
+#     through the stock kNN pass, is left out), and the time of the SIDM passes against it (TEST5=0: skip B).
+# The test scripts come from SRC (default: the main clone), which must be the binary's source tree: its compiled
+# PKDGRAV.py fixes the columns of the arrays the scripts read.
+#PBS -N sidm_bitwise
+#PBS -q workq
+#PBS -l select=1:ncpus=16:mpiprocs=4:mem=16gb
+#PBS -l walltime=2:00:00
+#PBS -j oe
+E=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $E
+T=${SRC:-$SIDM_ROOT/pkdgrav3}/tests/sidm
+C=$T/test5_cosmo
+: ${PKD:?PKD=<binary>} ${NAME:?NAME=<name>} ${REF:?REF=<Test 5 run dir with run.log and s1m16k4.00100>}
+B=$SIDM_ROOT/runs_swarm/test5_$NAME
+echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1); tests $T; binary $PKD; reference $REF"
+# A (4 ranks with 4 threads each: -sz 3 has no dedicated MPI thread, which stock pkdgrav3 does not support)
+R=$SIDM_ROOT/runs_swarm/test1_$NAME; rm -rf $R; mkdir -p $R; cd $R
+for c in "1 15" "2 7" "4 4"; do
+  set -- $c
+  timeout 600 mpirun $MPIRUN_ARGS --bind-to none -np $1 $PKD -sz $2 $T/test1_box/test_box.py np$1 32 500 0.002 > np$1.log 2>&1
+  echo "Test 1 np=$1 sz=$2 exit=$? $(grep 'TEST1 RESULT' np$1.log)"
+done
+unset PYTHONHOME
+$SIDM_ROOT/ana/bin/python $T/compare_npz.py test1 np1 np2 np4
+$SIDM_ROOT/ana/bin/python - <<PY
+import numpy as np
+a = np.load('np1/test1.npz'); b = np.load('$SIDM_ROOT/runs_swarm/test1_box/np1/test1.npz')
+print('Test 1 against 2026-12-23: nScatter equal', np.array_equal(a['nscat'], b['nscat']), int(a['nscat'].sum()) // 2,
+      'events; velocities bitwise', np.array_equal(a['v'].view(np.uint32), b['v'].view(np.uint32)))
+PY
+export PYTHONHOME=$CONDA_PREFIX
+[ "${TEST5:-1}" = 1 ] || exit 0
+# B
+t0=$(date +%s)
+ENV_SH=$E PKD=$PKD RUNS_DIR=$B RUN=s1m16k4 NP=2 SZ=8 EXTRA='bMemIntegerPosition = True' bash $C/cosmo.pbs > /dev/null 2>&1
+echo "B: wall $(( $(date +%s) - t0 )) s (reference: $(grep -o 'Elapsed.*' $REF/time.log 2>/dev/null))"
+cmp -s $REF/s1m16k4.00100 $B/s1m16k4/s1m16k4.00100 && echo "B: z = 0 snapshot bitwise identical to the reference" || echo "B: z = 0 snapshot DIFFERS"
+sl() { grep '^SIDM: active' $1/run.log | sed 's/ kNN [0-9]*//'; }
+echo "B: SIDM lines $(sl $REF | wc -l) / $(sl $B/s1m16k4 | wc -l), differing $(diff <(sl $REF) <(sl $B/s1m16k4) | grep -c '^<')"
+grep -o "Maximum resident.*" $REF/time.log $B/s1m16k4/time.log
+grep -m1 "Particles: " $B/s1m16k4/run.log
+echo "SIDM passes, reference:"; bash $T/sidm_pass_times.sh $REF/run.log | tail -1
+echo "SIDM passes, $NAME:"; bash $T/sidm_pass_times.sh $B/s1m16k4/run.log
