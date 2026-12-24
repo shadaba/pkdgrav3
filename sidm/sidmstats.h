@@ -15,6 +15,8 @@ struct SIDMStats {
     double fPmaxActive;          // largest pair probability evaluated by an active particle in its last step
     double dtMinActive;          // smallest SIDM time step limit among active particles
     double dCover;               // PREPARE: sum of the SIDM steps dt (units of dDelta) of the particles due now
+    std::int32_t iMaxRungActive; // PREPARE: deepest rung of the active dark particles (-1: none), the deepest of all
+    std::int32_t iPad;
     SIDMStats() {}
     SIDMStats& operator+=(const SIDMStats& rhs) {
         nScatterTotal += rhs.nScatterTotal;
@@ -24,6 +26,7 @@ struct SIDMStats {
         fPmaxActive = std::max(fPmaxActive, rhs.fPmaxActive);
         dtMinActive = std::min(dtMinActive, rhs.dtMinActive);
         dCover += rhs.dCover;
+        iMaxRungActive = std::max(iMaxRungActive, rhs.iMaxRungActive);
         return *this;
     }
 };

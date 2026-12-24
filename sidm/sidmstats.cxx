@@ -62,6 +62,7 @@ static void sidmPrepare(PKD pkd, const SIDMStatsInput& in, SIDMStats& out) {
             for (int32_t i = node->lower(); i <= node->upper(); ++i) {
                 auto p = pkd->particles[i];
                 if (!p.is_dark() || !p.is_active()) continue;
+                out.iMaxRungActive = std::max(out.iMaxRungActive, int32_t(p.rung()));
                 auto& s = p.sidm();
                 bool bDue = true;
                 if (in.bElapsed) {
@@ -125,6 +126,8 @@ int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut)
     out.fPmaxActive = 0.0;
     out.dCover = 0.0;
     out.dtMinActive = HUGE_VAL;
+    out.iMaxRungActive = -1;
+    out.iPad = 0;
     if (!pkd->particles.present(PKD_FIELD::oSIDM)) return sizeof(output);
     if (in.iMode == SIDMStatsInput::FINISH) {
         sidmFinish(pkd);

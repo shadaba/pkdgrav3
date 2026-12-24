@@ -97,30 +97,7 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     */
     static uint64_t nScatterPrev = 0;
     bSIDMElapsed = bSIDMRungs;
-    /*
-    ** Velocity synchronisation (main loop, dStep >= 0). Called after the gravity pass of the sub-step, so a
-    ** particle that was just kicked (rung >= uRung) stores v(t) + a(t) K(t, dt/2) with the acceleration
-    ** just computed, or v(t) if the opening kick was deferred (bKickOpen false, output steps). dStep counts
-    ** top-level steps, so its fraction s is an exact binary fraction: a particle on rung r is the fraction
-    ** u = frac(s 2^r) through its step (u = 0: just kicked), tau = u dt_r after its opening kick at
-    ** t0 = dTime - tau, and its velocity at dTime is v + a (K(t0, tau) - K(t0, dt_r/2)).
-    */
     bSIDMSync = dStep >= 0.0 && parameters.get_bSIDMSyncVel();
-    if (bSIDMSync) {
-        const double s = dStep - std::floor(dStep);
-        const int nRungs = std::min(sidmParams::nSyncRungs, int(parameters.get_iMaxRung()) + 1);
-        for (int r = 0; r < sidmParams::nSyncRungs; ++r) {
-            dSIDMSyncFac[r] = 0.0;
-            if (r >= nRungs) continue;
-            const double dt = std::ldexp(dDelta, -r);
-            const double x = std::ldexp(s, r);
-            const double u = x - std::floor(x);
-            if (u == 0.0 && !bKickOpen) continue; // synchronised already
-            const double tau = u * dt;
-            const double t0 = dTime - tau;
-            dSIDMSyncFac[r] = Comove() ? csmComoveKickFac(csm, t0, tau) - csmComoveKickFac(csm, t0, 0.5 * dt) : tau - 0.5 * dt;
-        }
-    }
     ServiceSIDMStats::input in;
     in.dDelta = dDelta;
     in.dMaxGravSteps = parameters.get_dSIDMMaxGravSteps();
@@ -135,6 +112,33 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
     const double dCoverNow = st.dCover;
     in.iMode = SIDMStatsInput::COUNT;
+    /*
+    ** Velocity synchronisation (main loop, dStep >= 0). Called after the gravity pass of the sub-step, so a
+    ** particle that was just kicked (rung >= uRung) stores v(t) + a(t) K(t, dt/2) with the acceleration
+    ** just computed, or v(t) if the opening kick was deferred (bKickOpen false, output steps). dStep counts
+    ** top-level steps, so its fraction s is an exact binary fraction: a particle on rung r is the fraction
+    ** u = frac(s 2^r) through its step (u = 0: just kicked), tau = u dt_r after its opening kick at
+    ** t0 = dTime - tau, and its velocity at dTime is v + a (K(t0, tau) - K(t0, dt_r/2)).
+    ** Only the rungs up to the deepest one in use are needed (PREPARE: gravity changes only the rungs of
+    ** active particles, and the others are on shallower rungs), and K(t0, 0) = 0 exactly: from 2 x 64
+    ** integrals to at most 2 x uRung + (deepest - uRung + 1) on the master, while the workers wait.
+    */
+    if (bSIDMSync) {
+        const double s = dStep - std::floor(dStep);
+        const int nRungs = std::min({sidmParams::nSyncRungs, int(parameters.get_iMaxRung()) + 1, int(st.iMaxRungActive) + 1});
+        for (int r = 0; r < sidmParams::nSyncRungs; ++r) {
+            dSIDMSyncFac[r] = 0.0;
+            if (r >= nRungs) continue;
+            const double dt = std::ldexp(dDelta, -r);
+            const double x = std::ldexp(s, r);
+            const double u = x - std::floor(x);
+            if (u == 0.0 && !bKickOpen) continue; // synchronised already
+            const double tau = u * dt;
+            const double t0 = dTime - tau;
+            if (Comove()) dSIDMSyncFac[r] = (tau > 0.0 ? csmComoveKickFac(csm, t0, tau) : 0.0) - csmComoveKickFac(csm, t0, 0.5 * dt);
+            else dSIDMSyncFac[r] = tau - 0.5 * dt;
+        }
+    }
     /*
     ** Pair probability bound (dSIDMMaxPairProb = Pcap > 0). The first proposal pass measures the largest P_ij
     ** of the sub-step over the full SIDM steps. If it exceeds Pcap the candidates are discarded and the
