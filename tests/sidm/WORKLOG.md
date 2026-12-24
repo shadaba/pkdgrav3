@@ -775,8 +775,110 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   not logged ~262 s. Per-pass fixed cost scales with particles per thread: gather with ~10 active 7.4 ms at 128^3
   (131k particles per thread), 29.8 ms at 256^3 (559k).
 - The two runs of each pair ran at different times on shared nodes, so the gravity ratio mixes the code with
-  the node load. side128.pbs (1802882, queued): CDM and SIDM at the same time on one node, each on its own 16
-  CPUs (half from each socket), then the sets swapped; rung-0 time ratio call by call.
+  the node load. side128.pbs (1802882, not started: no node had 32 free cores; replaced by side2.pbs 1802884 at
+  2 x 14 CPUs, 2 ranks x 7 threads per run): CDM and SIDM at the same time on one node, each on its own CPUs
+  (half from each socket), then the sets swapped; rung-0 time ratio call by call.
+- sched128 complete (1802879, compute-1-7, 2 ranks x 8 threads, one after another):
+  | run | wall | gravity | rung-0 Gflop/s | syncing | slowest rung-0 thread |
+  | SIDM free | 1932 s | 1281.7 s | 187 | 19.6% | t9 in 83 of 101 |
+  | CDM free | 1464 s | 1239.4 s | 201 | 18.7% | t8 in 86 |
+  | SIDM pinned (one thread per CPU, 16 most idle CPUs) | 1919 s | 1268.7 s | 190 | 17.8% | t9 in 83 |
+  | CDM pinned | 1390 s | 1167.2 s | 212 | 15.6% | t8 in 81 |
+  CDM has a fixed slowest thread too (it is the thread with the most work), so that is not SIDM's problem.
+  Pinning: SIDM -0.7% wall, CDM -5%. SIDM / CDM rung-0 rate 0.93 free, 0.90 pinned.
+- Particle layout (core/datafields.h assign_offsets): fields are placed by alignment, 8-byte aligned first, then
+  in PKD_FIELD order. SIDMFIELDS (uint64 keys, 8-byte aligned) therefore sat between the header (rung) and the
+  position: SIDM 96 B = header 0-8, SIDM 8-48, position 48-60, velocity 60-72, acceleration, potential, density,
+  ball. The gravity walk reads rung, position and velocity of every source particle (walk2.cxx, P-P list): two
+  64-B lines per particle, against 32 contiguous bytes in CDM (header 0-8, position 8-20, velocity 20-32).
+  Keys as two 32-bit words (SIDMKEY; same bytes, so modules/PKDGRAV.py is unchanged) make SIDMFIELDS 4-byte
+  aligned and put it last: header 0-8, position 8-20, velocity 20-32, acceleration 32-44, potential 44-48,
+  density 48-52, ball 52-56, SIDM 56-96. side2.pbs 1802885 (queued): SIDM vs SIDM with this layout.
+- Memory, production CDM 2048^3 L200 (sim_81, 2 nodes x 2 ranks, read-only look at its log): resident size
+  ~156-161 GB per rank, max RSS 164.5 GB: ~74.5 B per particle with the 36-B record. SIDM adds ~66 B per particle
+  (96-B record, x1.1 extra store; 69 B measured at 256^3): ~141 B, 1.21 TB for 2048^3, 84% of 3 nodes x 480 GB.
+
+### 2026-12-24 (morning): side by side, lists of active particles
+- verify_fix (1802881, compute-1-11, 2 ranks x 8 threads, Test 5 s1m16k4 128^3 L12.5): two runs of a8900597 give
+  bitwise identical z = 0 snapshots and identical SIDM lines (3912): the fDtSIDM hint race is fixed on swarm too.
+  Gather box centred on the active particles: SIDM lines identical to the runs of a8900597 (3485 of them checked so
+  far); gather 140.9 -> 122.9 s (-13%) over the same sub-steps (runs one after the other in the job).
+- side_cs (side2.pbs 1802884, compute-1-6, 28 CPUs: CDM and SIDM of a8900597 at the same time, 2 ranks x 7 threads
+  each on 14 CPUs, half per socket; round 1 done, round 2 with the CPU sets swapped running): wall CDM 26:45, SIDM
+  39:16 (+47%); gravity, all rungs, 1323.5 / 1486.6 s; SIDM passes 344.4 s (gather 237.6); the rest of the
+  difference (~244 s) is domain decomposition, tree builds and drift of the bigger record and the unlogged stats
+  scans. SIDM takes fewer sub-steps here (3941 vs 4486 gravity calls: less dense cores, fewer deep rungs).
+  Rung 0 (101 calls, identical work, Gflop ratio 1.0006), seconds per thread summed from pkdgrav3's
+  computing / waiting / syncing percentages: wall 146.2 / 170.8 (1.17), computing 106.6 / 114.4 (1.07), waiting
+  9.9 / 13.0, syncing 29.7 / 43.5. Identical P-P and P-C counts, cache accesses and miss rates. The waiting comes in
+  bursts in both runs (CDM 8-10% at its calls 81-97, while the SIDM run was in its middle): the runs share the
+  node's memory system, so a call-by-call ratio mixes the code with what the other run (and other jobs) do at
+  that moment. Computing time is the cleaner number: +7% for SIDM, +6% over the 20 calls where neither waited.
+- The SIDM straggler in the earlier tests was thread 1 of a rank (layout2, numa128) or rank 1's thread 1
+  (sched128, t9). MDL with a dedicated MPI thread starts all workers alike (mdl.cxx), so thread 1 has no special
+  role; in sched128 the slowest thread was the one with the most Gflop (+6%).
+- Lists of active particles (sidm/sidm_work.h): a sub-step's passes visited every local particle 4 times plus 5
+  times per round (stats PREPARE and COUNT, reset and loop of each smooth pass), 21-30 ms per pass at 0.56M
+  particles per thread (256^3 L200, ~9 active) and so ~4-5 s per sub-step at 2048^3 on 3 nodes (~46M per thread).
+  Now PREPARE finds the active particles from the tree's rung bounds (buckets in particle order, so sums are
+  unchanged) and lists them by bucket; a pass that writes sub-step state into a particle of its own thread, or
+  combines it into one (MDL applies combines on the owner thread, mdl.cxx MessageFlushToCore), marks the
+  particle's block of 16; resets and the FINISH service at the end of the sub-step visit the marked blocks only.
+  Between sub-steps no particle holds sub-step state; PREPARE clears every particle at rung 0 and at the first
+  call. The scatter count comes from per-thread counters (full recount at rung 0). Mac (64^3 L12.5, -sz 8, 100
+  steps, bucket-order assertion on): z = 0 snapshot bitwise identical to a8900597, all 5222 SIDM lines identical,
+  Test 1 nscat and velocities bitwise equal; SIDM passes 45.7 -> 15.3 s (scatter 3.7 -> 0.2 s, later rounds 4.3 ->
+  0.2 s; wall times not comparable, the Mac was loaded differently). Swarm check verify_list.pbs (1802886) queued.
+
+### 2026-12-24 (day): box, lists and kNN-only results; layout ruled out; where the 64^3 time goes
+- verify_fix (1802881), C done (a8900597 + box, same job and node as a and b): z = 0 snapshot bitwise identical
+  to a; 3 of 3912 SIDM lines differ by one in a count (line 3758: kNN 2416 -> 2417; lines 3806 and 3808: active
+  42392 -> 42391 and 99638 -> 99637, events and cover unchanged). Pass times (sidm_pass_times.sh): gather 175.9 / 171.8
+  s (a / b) -> 154.5 s (-11%), all passes 237.8 / 231.5 -> 213.6 s; wall 29:41 / 29:02 -> 28:44.
+- Why the box changes a few counts: not the cell bounds. A tree cell stores its bound as IntegerBound =
+  BoundBaseCenter<int32_t> (core/bound.h; BOUND_USES_MINMAX is off), centre = upper/2 + lower/2 and apothem =
+  (upper - lower)/2 in integer division, so the stored box can end one integer unit inside its particles, and
+  collect() could skip a particle on the box face. verify_margin (1802887, compute-1-11) tested it: the final code
+  (lists + box) with the box grown by two integer units, against the same with a shifted box (centre + half a
+  gather radius) and counters of neighbours found only thanks to the margin: 0 in the whole run. Margin build
+  against the box run and the list run: all 3912 SIDM lines identical. Shifted box against it: z = 0 snapshot
+  bitwise identical, 6 of 3912 SIDM lines differ (kNN count by one, last digit of cover). So the gather box changes
+  internal low bits through something else (not found); counts move by one, snapshots stay identical. Margin not
+  kept. Test 1 with the margin build: PASS on 1, 2, 4 ranks, bitwise as before.
+- D done (a8900597 + box binary, SIDM_KNN_ONLY=1: every active particle through the kNN pass): z = 0 snapshot
+  bitwise identical to a; 19 of 3912 SIDM lines differ (last digit of cover, active by one), as expected: the kNN
+  pass hands sidmPropose its neighbours in heap order, the gather sorted by distance, so the density sums differ in
+  the last bits. SIDM passes 136.6 s against 237.8 (a) and 213.6 (box): the kNN pass costs about half the gather
+  per active particle (1e4-1e5 actives: 40 ms per sub-step against 89 ms). It cannot be used as it is at 2048^3:
+  smSmooth sets "marked" on every local particle per call (~46M per thread).
+- verify_list (1802886, compute-1-7): Test 1 PASS on 1, 2 and 4 ranks (-sz 15, 7, 4), bitwise identical to each
+  other and to 2026-12-23; Test 5 z = 0 snapshot bitwise identical to a8900597, SIDM lines identical to the box run
+  (via the margin build, 0 of 3912 differing against both); SIDM passes 213.6 (box) -> 172.3 s: scatter 11.6 ->
+  1.9 s, later rounds 24.7 -> 3.3 s, gather 154.5 -> 145.8 s, fewer than 1e3 actives: gather 6.6 -> 1.4 ms per
+  sub-step. (verify_fix's Test 1 at 4 ranks used -sz 3: no dedicated MPI thread, which stock pkdgrav3 does not run.)
+- Phases of the 128^3 runs (2 ranks x 8 threads; gravity = sum of "Gravity Calculated" wallclock, passes =
+  sidm_pass_times.sh, rest = wall - both):
+  | run | node | wall | gravity | SIDM passes | rest |
+  | a (a8900597) | 1-11 | 1781 | 1212 | 237.8 | 331 |
+  | b (a8900597) | 1-11 | 1742 | 1190 | 231.5 | 320 |
+  | box | 1-11 | 1724 | 1192 | 213.6 | 318 |
+  | kNN only | 1-11 | 1661 | 1203 | 136.6 | 322 |
+  | lists | 1-7 | 1911 | 1412 | 172.3 | 327 |
+  | lists + margin | 1-11 | 1816 | 1358 | 161.1 | 296 |
+  Gravity is the same code in all of them: 1190-1412 s is node load (other jobs) at the time of each run.
+- side_cs round 2 (CPU sets swapped): CDM 1967 s, SIDM 3106 s (round 1: 1605 / 2355 s; the node was busier).
+  Rung-0 gravity SIDM / CDM 1.095 (round 1: 1.168), Gflop ratio 1.0007; computing = wall x avg computing %:
+  CDM 115.3 s, SIDM 129.7 s (1.12; round 1: 1.07).
+- side_lay (side2.pbs 1802885, compute-1-5, SIDM with the old layout against the new one, 092afb88, at the same
+  time, sets swapped): wall old 2341 / new 3467 s (round 1), new 2254 / old 3310 s (round 2): CPU set 2 was ~45%
+  slower in both rounds (other jobs). Rung-0 gravity new / old 1.601 then 0.632, geometric mean 1.006: on the same
+  CPU set new / old = 149.5 / 145.1 and 232.4 / 236.6. The layout makes no measurable difference to gravity.
+- Mac profile (list binary, 64^3 L12.5 -sz 8, `sample` for 60 s from step 60, 42.7 s of samples per thread):
+  the gather (sidmProposeNodes) took 17.2 thread-s of the 8 workers' 342 (5%), 73% of it in collect(). The master
+  thread spent 2.7 s (6% of the window) in csmComoveKickFac for the SIDM velocity sync factors, with the workers
+  idle: SIDMScatter computes 2 x 64 rungs of factors per sub-step (iMaxRung = 63), each a GSL integral with two
+  csmTime2Exp root finds, although only rungs up to ~8 hold particles. Upstream's own CalculateKickParameters took
+  2.6 s. About 1% of the 128^3 runs' wall time (3941 sub-steps x ~6 ms); to bound by the deepest occupied rung later.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
