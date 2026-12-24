@@ -986,6 +986,84 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   no scatter, 2590 gravity calls as CDM, final snapshot bitwise identical to CDM's), both the 72-B build: the same
   gravity work call by call, so a slower gravity there comes from what the SIDM passes leave behind, not the physics.
 
+### 2026-12-25 (night): SIDM's slow gravity is an input gravity never sets
+- Correction to the build note above: the higher open-file limit was a coincidence. The configure later failed with
+  `ulimit -n 8192` too, at a file cmake had just written in its own build directory, so it is most likely the
+  Lustre file system (/user1, 88% full) under load. A retry passes (all builds since: first or second try).
+- verify_bitwise 1802962 (compute-1-2; 145e4bb0, the scripts of the same tree): Test 1 PASS on 1, 2 and 4 ranks,
+  bitwise across them and to 2026-12-23 (16422 events); Test 5 s1m16k4 128^3 (2 x 8): z = 0 snapshot bitwise
+  identical to test5_fix/knn, 3912 / 3912 SIDM lines identical; 72 B per particle, max RSS 1.885 -> 1.877 GB per
+  rank; SIDM passes 86.9 s (sidm_pass_times.sh).
+- Side by side (side2.pbs, 2 ranks x 7 threads on 14 CPUs each, sets swapped for round 2; side_phases.sh; ms per
+  call for domain decomposition and tree builds):
+  | job | run | wall | gravity | passes | domain | tree | drift | max RSS / rank |
+  | side_rec 1802963 (compute-1-10) | SIDM 84 B / 72 B, round 1 | 2077 / 2041 | 1595 / 1661 | 125 / 103 | 44.4 / 35.0 | 44.4 / 29.8 | 13 / 10 | 1.644 / 1.645 GB |
+  | | round 2 | 2098 / 2063 | 1623 / 1674 | 116 / 106 | 43.1 / 36.1 | 46.3 / 31.9 | 12 / 11 | 1.643 / 1.644 GB |
+  | side4 1802964 (compute-1-7) | CDM / SIDM 72 B, round 1 | 1459 / 2126 | 1227 / 1745 | 0 / 99 | 21.7 / 41.6 | 22.5 / 27.7 | 8 / 12 | 1.598 / 1.644 GB |
+  | | round 2 | 1541 / 2149 | 1302 / 1771 | 0 / 103 | 24.5 / 44.5 | 24.7 / 27.6 | 8 / 11 | 1.598 / 1.644 GB |
+  | side_s0 1802969 (compute-1-2) | CDM / s0, round 1 | 1504 / 2063 | 1286 / 1725 | 0 / 75 | 19.1 / 33.3 | 22.5 / 24.7 | 6 / 9 | 1.598 / 1.644 GB |
+  | | round 2 | 1380 / 2005 | 1177 / 1681 | 0 / 73 | 15.8 / 30.3 | 20.9 / 23.3 | 5 / 9 | 1.598 / 1.644 GB |
+  72 B against 84 B: wall -1.7%, decomposition -19%, tree builds -32%, passes -11%, the four z = 0 snapshots bitwise
+  identical; gravity +3-4% (rung 0 -6% / -2%: within the noise of these runs). s0 takes CDM's 4486 sub-steps and
+  its four snapshots are bitwise CDM's, yet its gravity is 1.34-1.43 x CDM's: the SIDM passes slow gravity without
+  any scatter. Rung-0 ratio per 10 calls: s0 / CDM 1.03-1.20 for the first 10, then 1.31-1.47 to the end (both
+  rounds); SIDM / CDM (side4) 1.05-1.19, then 1.30-1.56; padded CDM / CDM 1.02-1.06 throughout. In s0 the first
+  rung-0 calls run at CDM's speed (steps 0-2: 1.0-1.3 s), from step 3 on 1.70 s against 1.18 s, with every thread
+  slower (mean computing 85-87%, as CDM) and identical cache statistics and resident size.
+- Not on the Mac: 64^3 L12.5 to z = 2 in 10 steps, s0 and CDM (rec72 build): one rank x 6 threads at the same time,
+  gravity 106.6 / 106.9 s; two ranks x 4 threads one after the other, 89.8 / 89.1 s (rung 0 2.47 / 2.49 s), snapshots
+  bitwise equal. pkdgrav3 never sets flush-to-zero (main.cxx enables traps only with ENABLE_FE), and Apple's cores
+  take denormal floats at full speed, x86 cores through a microcode assist.
+- Cause: pkdGravInteract (gravity/grav2.cxx) fills each sink's PINFOIN but never its acceleration `a`, which
+  `new PINFOIN[nP]` leaves as whatever the heap held. pkdGravEvalPP and pkdGravEvalPC pass it, with 1/|a|, into every
+  interaction (gravity/pp.h EvalPP with Pax, Pay, Paz, imaga: adotai), where it feeds only result.norm and result.ir,
+  i.e. dirsum and normsum, used only with bGravStep (off by default; not set in any Sahyadri parameter file): never
+  the forces, potentials or rungs. pkdgrav3 copied the particle's acceleration there (0 without the field) until
+  upstream 13284008 (2023-03-10, "Commented out the assignment of the acceleration to the wp, which is overwritten
+  immediately after": that is pInfoOut.a, zeroed a few lines on, not pInfoIn.a); dea17ba3 deleted the comment.
+  So every run of this code since then, CDM included, reads stale heap bytes there. Fix (restoring the old line):
+  `a` = the particle's acceleration if it has one, else 0.
+  Mac (pkdgrav3_fixa, -sz 4, nice 19): Test 1 16422 events, nScatter and velocities bitwise those of rec72; 64^3
+  s0 and CDM on 2 ranks: final snapshots bitwise those of the unfixed build, 2546 s0 SIDM lines and CDM's rung
+  tables identical.
+- swarm (145e4bb0 + the fix: build_swarm_fixa; + a counter instead: build_swarm_dbga, what the unset `a` holds per
+  thread): dbga 1802970 (CDM and s0, 15 min), side_fix1 1802971 (CDM / s0, both fixed), side_fix2 1802972 (SIDM
+  unfixed / fixed), side_fix3 1802973 (CDM unfixed / fixed).
+- dbga 1802970 (side2.pbs, CDM and s0 of the counter build side by side, 2 x 7 each, stopped by the 15-min
+  walltime; counter: per thread, every 2^21 sinks, how many had a non-zero, subnormal (exponent 0, mantissa > 0),
+  tiny (|a| < 2^-63) or NaN/Inf component in the unset `a`; read as integers, so the count itself takes no assist).
+  Share of sinks with a subnormal component, per block of 2^21 sinks per thread, mean over the 12 threads:
+  | run | blocks 1-5 | 6 | 7 on | reached in 15 min |
+  | CDM | 24-28% | 19% | 7% (to block 26), then 4-5% | step 56 |
+  | s0 | 12-13% | 18% | 38-44% to the end (block 23) | step 21 |
+  Non-zero in 53-82% (CDM) and 62-78% (s0) of sinks throughout; NaN/Inf 0.3%, tiny ~2%. This follows the timings:
+  CDM's first two steps took 175 s of gravity against s0's 75 s in side_s0, and s0 runs at CDM's speed for its
+  first rung-0 calls and ~0.7 of it from step 3 on. What the heap hands to `new PINFOIN[nP]` depends on what was
+  freed before (the SIDM passes allocate and free their own buffers; indices and counts as floats are
+  subnormals), so the share, and gravity's speed on x86, depends on the run's history.
+- With the fix (build_swarm_fixa = 145e4bb0 + d760d07e's change), side2.pbs, side_phases.sh:
+  | job | run | wall | gravity | passes | domain | tree | drift | other | rung-0 B / A | computing avg |
+  | fix1 1802971 (compute-1-7) | CDM / s0, both fixed, r1 | 1378 / 1586 | 1144 / 1200 | 0 / 86 | 21.5 / 41.3 | 23.7 / 27.8 | 8 / 13 | 93 / 110 | 1.006 | 88.9 / 90.1% |
+  | | r2 | 1360 / 1519 | 1128 / 1133 | 0 / 79 | 23.2 / 44.4 | 23.3 / 28.2 | 9 / 14 | 90 / 110 | 1.017 | 90.7 / 90.3% |
+  | fix2 1802972 (compute-1-2) | SIDM unfixed / fixed, r1 | 2007 / 2077 | 1673 / 1555 | 93 / 143 | 32.4 / 47.9 | 24.0 / 45.3 | 8 / 15 | 97 / 125 | 1.049 | 86.6 / 59.8% |
+  | | r2 | 2003 / 1655 | 1676 / 1256 | 94 / 111 | 30.8 / 36.8 | 24.1 / 32.5 | 8 / 11 | 91 / 102 | 0.716 | 85.4 / 85.5% |
+  | fix3 1802973 (compute-1-10) | CDM unfixed / fixed, r1 | 2155 / 1683 | 1811 / 1346 | 0 | 27.4 / 23.2 | 43.0 / 40.1 | 11 / 10 | 106 / 118 | 0.872 | 57.2 / 61.0% |
+  | | r2 | 2248 / 2285 | 1914 / 1933 | 0 | 25.3 / 27.7 | 41.7 / 44.2 | 10 / 11 | 105 / 108 | 1.032 | 54.5 / 49.7% |
+  All z = 0 snapshots bitwise identical within each job: s0 = CDM with the fix, fixed = unfixed for SIDM and CDM.
+  fix1, on a quiet node: s0's gravity now matches CDM's (rung 0 1.006 / 1.017, total 1.05 / 1.00; before the fix
+  1.315 / 1.366 and 1.34 / 1.43) and its wall is 1.15 / 1.12 x CDM's (before 1.37 / 1.45); what remains is the
+  passes (79-86 s), decomposition and tree builds of the 72-B record (~45 s), drift and other (~25 s).
+  compute-1-2 and compute-1-10 each carry another user's 450-GB, 72-h job (PBS does not confine CPUs): in fix2 r1 the
+  fixed run, and in fix3 both, computed only 50-61% of the time, with tree builds at 32-45 ms against ~24. fix2's
+  clean round: SIDM wall -17%, gravity -25%; fix3 is not readable. CDM on compute-1-7 across jobs (not side by
+  side, so node load differs): rung-0 gravity 119.8-131.6 s unfixed (side3, side4), 105.2-106.8 s fixed (fix1).
+- Repeats on compute-1-7 (PBS host=, the quiet node): fix4 1803242 (CDM / SIDM s1m16k4, both fixed: SIDM's cost now)
+  and fix5 1803244 (CDM unfixed / fixed: what production CDM gains; compute-1-8 is not in workq's pool).
+- The production CDM source (sahyadri_pipeline/pkdgrav3_io/pkdgrav3, a99f6142, used for sim_81 and sim_82) contains
+  13284008 and sets no PINFOIN::a either (read-only look); not touched.
+- Step 3 stays undone: after the fix, record-driven phases are ~3-4% of SIDM's wall at 128^3; 72 -> 56 B would save
+  about a third of that.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
