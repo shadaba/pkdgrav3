@@ -343,7 +343,7 @@ pkdContext::pkdContext(mdl::mdlClass* mdl, int nStore, int nDecoratorStore, int 
     ** 64 bit integer.
     */
     if (mMemoryModel & PKD_MODEL_GLOBALGID) particles.add<int64_t>(PKD_FIELD::oGlobalGid, "gid");
-    // SIDMFIELDS holds a uint64_t: add it with the 8-byte fields
+    // SIDMFIELDS is 4-byte aligned (SIDMKEY): the layout places it after the gravity fields
     if (mMemoryModel & PKD_MODEL_SIDM) particles.add<SIDMFIELDS>(PKD_FIELD::oSIDM, "sidm");
 
     if (mMemoryModel & PKD_MODEL_NEW_SPH) particles.add<sph::FIELDS>(PKD_FIELD::oNewSph, "hydro");

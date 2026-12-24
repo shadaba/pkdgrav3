@@ -18,6 +18,7 @@
 #ifndef CORE_PARTICLE_H
 #define CORE_PARTICLE_H
 #include "pkd_config.h"
+#include <cstring>
 #include <limits>
 #include <vector>
 #include <set>
@@ -125,16 +126,34 @@ struct VELSMOOTH {
     BOOST_HANA_DEFINE_STRUCT(VELSMOOTH, (blitz::TinyVector<float, 3>, vmean), (float, divv), (float, veldisp2));
 };
 
+// A 64-bit SIDM pair key kept as two 32-bit words (the bytes of a little-endian uint64_t), so that SIDMFIELDS is
+// 4-byte aligned: the particle layout puts the 8-byte aligned fields first, and an 8-byte aligned SIDMFIELDS sat
+// between the header and the position, which spread what gravity reads per particle (rung, position, velocity)
+// over two cache lines.
+struct SIDMKEY {
+    uint32_t w[2];
+    operator uint64_t() const noexcept {
+        uint64_t k;
+        std::memcpy(&k, w, sizeof(k));
+        return k;
+    }
+    SIDMKEY& operator=(uint64_t k) noexcept {
+        std::memcpy(w, &k, sizeof(k));
+        return *this;
+    }
+};
+static_assert(sizeof(SIDMKEY) == 8 && alignof(SIDMKEY) == 4);
+
 // Self-interacting dark matter (SIDM) per-particle state; see sidm/sidm.h.
 struct SIDMFIELDS {
-    BOOST_HANA_DEFINE_STRUCT(SIDMFIELDS, (uint64_t, uKey), // best remaining candidate pair key this round (UINT64_MAX: none)
-                             (uint64_t, uLastKey),         // key of the last scatter of this particle this sub-step (0: none)
-                             (float, fSigV),               // local 1D velocity dispersion (stored velocity units)
-                             (float, fDtSIDM),             // SIDM time step limit (code time units)
-                             (float, fPmax),               // largest pair probability this particle evaluated (last step)
-                             (uint32_t, nScatter),         // cumulative number of scatters
-                             (uint32_t, uFlags),           // flags (SIDM_FLAG_*; SIDM_FLAG_BALL: gather within 1.2 ball() next step)
-                             (float, fElapsed));           // SIDM step of this sub-step (dtGrav / q), in units of dDelta
+    BOOST_HANA_DEFINE_STRUCT(SIDMFIELDS, (SIDMKEY, uKey), // best remaining candidate pair key this round (UINT64_MAX: none)
+                             (SIDMKEY, uLastKey),         // key of the last scatter of this particle this sub-step (0: none)
+                             (float, fSigV),              // local 1D velocity dispersion (stored velocity units)
+                             (float, fDtSIDM),            // SIDM time step limit (code time units)
+                             (float, fPmax),              // largest pair probability this particle evaluated (last step)
+                             (uint32_t, nScatter),        // cumulative number of scatters
+                             (uint32_t, uFlags),          // flags (SIDM_FLAG_*; SIDM_FLAG_BALL: gather within 1.2 ball() next step)
+                             (float, fElapsed));          // SIDM step of this sub-step (dtGrav / q), in units of dDelta
 };
 
 //! \brief Enumerates all of the optional fields in a PARTICLE
