@@ -417,6 +417,9 @@ void Create(PKD pkd, int iRoot, double ddHonHLimit) {
     SPHBOB fBoB(0.0);
     float m, fMass, fBall;
     int pj;
+    // Sums kept only in a node field: skipped when the tree has none (e.g. SIDM: particle acceleration, no node one)
+    const bool bNodeAcc = pkd->tree.present(KDN_FIELD::oNodeAcceleration);
+    const bool bNodeBoB = pkd->tree.present(KDN_FIELD::oNodeBOB) && pkd->particles.present(PKD_FIELD::oBall);
 
     /* If the tree is empty, we just create a sensible moment and we are done. */
     auto pkdn = pkd->tree[iNode];
@@ -451,7 +454,7 @@ void Create(PKD pkd, int iRoot, double ddHonHLimit) {
 
         pj = pkdn->lower();
         auto p = pkd->particles[pj];
-        const auto a = p.have_acceleration() ? p.acceleration() : blitz::TinyVector<acc_t, 3>(0.0);
+        const auto a = (bNodeAcc && p.have_acceleration()) ? p.acceleration() : blitz::TinyVector<acc_t, 3>(0.0);
         const auto v = p.have_velocity() ? p.velocity() : blitz::TinyVector<vel_t, 3>(0.0);
         m = p.mass();
         fSoft = p.soft();
@@ -459,7 +462,7 @@ void Create(PKD pkd, int iRoot, double ddHonHLimit) {
         dih2 = fSoft;
         auto r = p.position();
 
-        if (pkd->particles.present(PKD_FIELD::oBall)) {
+        if (bNodeBoB) {
             /* initialize ball or box of balls */
             float limitedBallSize = std::min(pkd->SPHoptions.ballSizeLimit, pkd->SPHoptions.fBallFactor * p.ball());
             fBoB = SPHBOB(r, limitedBallSize);
@@ -475,7 +478,7 @@ void Create(PKD pkd, int iRoot, double ddHonHLimit) {
         pkdn->set_rung(p.rung());
         for (++pj; pj <= pkdn->upper(); ++pj) {
             auto p = pkd->particles[pj];
-            const auto a = p.have_acceleration() ? p.acceleration() : blitz::TinyVector<acc_t, 3>(0.0);
+            const auto a = (bNodeAcc && p.have_acceleration()) ? p.acceleration() : blitz::TinyVector<acc_t, 3>(0.0);
             const auto v = p.have_velocity() ? p.velocity() : blitz::TinyVector<vel_t, 3>(0.0);
             m = p.mass();
             fSoft = p.soft();
@@ -483,7 +486,7 @@ void Create(PKD pkd, int iRoot, double ddHonHLimit) {
             if (fSoft > dih2) dih2 = fSoft;
             auto ft = p.position();
 
-            if (pkd->particles.present(PKD_FIELD::oBall)) {
+            if (bNodeBoB) {
                 float limitedBallSize = std::min(pkd->SPHoptions.ballSizeLimit, pkd->SPHoptions.fBallFactor * p.ball());
                 fBoB = fBoB.combine(ft, limitedBallSize);
             }
