@@ -1063,6 +1063,20 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   13284008 and sets no PINFOIN::a either (read-only look); not touched.
 - Step 3 stays undone: after the fix, record-driven phases are ~3-4% of SIDM's wall at 128^3; 72 -> 56 B would save
   about a third of that.
+- fix4 1803242 and fix5 1803244 (both compute-1-7): CPU set 2 was disturbed in both rounds of both jobs (the run
+  there computed 55-57% of the time, tree builds 42-48 ms against 22), set 1 was clean in all four rounds. So the
+  comparisons are set 1 against set 1 across the rounds (and, for fix5, set 2 against set 2):
+  | job | runs (set 1, round) | wall | gravity | passes | domain ms | tree ms | rung-0 gravity | computing avg |
+  | fix4 | CDM fixed (r1) / SIDM fixed (r2) | 1330 / 1439 | 1098 / 1070 | 0 / 97 | 20.6 / 42.8 | 22.5 / 27.2 | 103.5 / 104.8 s | 91.2 / 90.8% |
+  | fix5 | CDM unfixed (r1) / CDM fixed (r2) | 1404 / 1308 | 1182 / 1091 | 0 | 22.3 / 19.2 | 22.1 / 22.0 | 121.2 / 103.9 s | 82.5 / 89.7% |
+  | fix5, set 2 | CDM fixed (r1) / unfixed (r2) | 1897 / 2037 | 1539 / 1691 | 0 | | | 180.8 / 189.3 s | |
+  SIDM (sigma/m = 1, cap 16, kappa 0.04) with the fix: wall 1.08 x CDM's, gravity 0.97 x (3941 sub-steps against
+  4486), rung-0 gravity 1.013 x for the same flops; the rest is the passes (97 s, 6.7% of SIDM's wall) and the
+  record (decomposition +29 s, tree builds +6 s, drift +4 s). CDM gains from the fix too: wall -6.8% (set 1) and
+  -6.9% (set 2), gravity -7.7% / -9.0%, rung-0 gravity -14%, threads more evenly busy (82.5 -> 89.7%). Fixed SIDM
+  is 2.5% slower than unfixed CDM (1439 / 1404 s). Snapshots: fix5's four bitwise identical (fixed = unfixed CDM,
+  and = fix4's CDM); the fixed SIDM z = 0 snapshot of fix4 r1 = r2 = fix2's fixed = side4's unfixed (all 2 x 7
+  threads); test5_rec72 (2 x 8 threads) differs, as a different decomposition does.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
