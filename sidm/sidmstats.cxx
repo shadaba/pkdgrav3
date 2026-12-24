@@ -34,7 +34,7 @@ static void sidmPrepare(PKD pkd, const SIDMStatsInput& in, SIDMStats& out) {
     if (in.bFull || !W.bInit) {
         uint64_t n = 0;
         for (auto& p : pkd->particles) {
-            sidmClear(p, SIDM_RUNG_MASK | SIDM_FLAG_BALL);
+            sidmClear(p, SIDM_RUNG_MASK);
             if (p.is_dark()) n += p.sidm().nScatter;
         }
         for (auto b : W.blocks) W.marked[b] = 0;
@@ -106,7 +106,7 @@ static void sidmFinish(PKD pkd) {
     auto& W = pkd->sidmw;
     W.for_marked(pkd->Local(), [pkd](int32_t i) {
         auto p = pkd->particles[i];
-        sidmClear(p, SIDM_RUNG_MASK | SIDM_FLAG_BALL);
+        sidmClear(p, SIDM_RUNG_MASK);
     });
     for (auto b : W.blocks) W.marked[b] = 0;
     W.blocks.clear();

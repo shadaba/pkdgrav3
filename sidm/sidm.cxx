@@ -149,8 +149,9 @@ static void sidmHintNeighbours(PKD pkd, const sidmParams& S, particleStore::Part
 static_assert(sizeof(SIDMFIELDS) == 40, "modules/PKDGRAV.py reads SIDMFIELDS as 10 x 4 bytes");
 
 /*
-** SMX_SIDM_PROPOSE_GATHER resets the sub-step state; SMX_SIDM_PROPOSE (kNN) then handles the
-** active particles that were not done. Both set ball, density, fSigV, fDtSIDM and SIDM_FLAG_BALL.
+** SMX_SIDM_PROPOSE_GATHER resets the sub-step state and makes the first proposal of every active particle
+** (sidm/sidm_knn.cxx); SMX_SIDM_PROPOSE (stock kNN) handles those not done (nSIDMNeighbors > nSmooth only).
+** Both set ball, density, fSigV and fDtSIDM.
 */
 /* The resets of the passes visit the marked blocks only (sidm/sidm_work.h): no other particle holds
 ** sub-step state. They write a particle only where a value changes. */
@@ -160,7 +161,7 @@ static void sidmResetSubStep(PKD pkd) {
         auto& s = p.sidm();
         if (s.uKey != SIDM_NO_KEY) s.uKey = SIDM_NO_KEY;
         if (s.uLastKey != 0) s.uLastKey = 0;
-        const uint32_t f = s.uFlags & (SIDM_FLAG_DUE | SIDM_RUNG_MASK | SIDM_FLAG_BALL);
+        const uint32_t f = s.uFlags & (SIDM_FLAG_DUE | SIDM_RUNG_MASK);
         if (f != s.uFlags) s.uFlags = f;
         if (sidmActive(p) && s.fPmax != 0.0f) s.fPmax = 0.0f;
     });
@@ -197,7 +198,7 @@ void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, 
     ps.fDtSIDM = rate > 0.0 ? S.dKappa / rate : HUGE_VALF;
     sidmCandidates(pkd, S, P, fBall, nSmooth, nnList, true);
     sidmHintNeighbours(pkd, S, P, nSmooth, nnList);
-    ps.uFlags |= SIDM_FLAG_DONE | SIDM_FLAG_BALL; // next SIDM step: gather within SIDM_GATHER_MARGIN x ball() = fBall
+    ps.uFlags |= SIDM_FLAG_DONE;
 }
 
 /*

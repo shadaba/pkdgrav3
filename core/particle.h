@@ -152,7 +152,7 @@ struct SIDMFIELDS {
                              (float, fDtSIDM),            // SIDM time step limit (code time units)
                              (float, fPmax),              // largest pair probability this particle evaluated (last step)
                              (uint32_t, nScatter),        // cumulative number of scatters
-                             (uint32_t, uFlags),          // flags (SIDM_FLAG_*; SIDM_FLAG_BALL: gather within 1.2 ball() next step)
+                             (uint32_t, uFlags),          // flags (SIDM_FLAG_*, sidm/sidm.h)
                              (float, fElapsed));          // SIDM step of this sub-step (dtGrav / q), in units of dDelta
 };
 

@@ -39,7 +39,7 @@
 #include "blackhole/evolve.h"
 #include "blackhole/step.h"
 #include "sidm/sidm.h"
-#include "sidm/sidm_node.h"
+#include "sidm/sidm_knn.h"
 #include "blackhole/drift.h"
 #ifdef STELLAR_EVOLUTION
     #include "stellarevolution/stellarevolution.h"
@@ -296,7 +296,7 @@ static int smInitializeBasic(SMX* psmx, PKD pkd, SMF* smf, int nSmooth, int bPer
     case SMX_SIDM_PROPOSE_GATHER:
         assert(pkd->particles.present(PKD_FIELD::oSIDM));
         assert(!pkd->bNoParticleOrder);
-        smx->fcnSmooth = sidmPropose; /* not called: smReSmooth uses sidmProposeNodes */
+        smx->fcnSmooth = sidmPropose; /* not called: smReSmooth uses sidmProposeKnn */
         smx->bGatherDark = 1;
         helper = std::make_shared<SmoothHelperSIDMProposeGather>(pkd);
         break;
@@ -959,7 +959,7 @@ uint64_t smReSmooth(SMX smx, SMF* smf, int iSmoothType) {
         break;
 
     case SMX_SIDM_PROPOSE_GATHER:
-        nSmoothed = sidmProposeNodes(smx, smf); /* sidm/sidm_node.cxx */
+        nSmoothed = sidmProposeKnn(smx, smf); /* sidm/sidm_knn.cxx */
         break;
     case SMX_SIDM_REPROPOSE:
         /* Only active particles propose (sidm/sidm_work.h lists them) */
