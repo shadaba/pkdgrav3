@@ -1,0 +1,60 @@
+#!/bin/bash
+# Check the gather box margin (sidm/sidm_node.cxx: with integer positions a cell's stored bound can lie one integer
+# unit inside its particles, so the box is grown by two units) on swarm:
+#  A. Test 1 (uniform box 32^3, 500 steps) on 1, 2 and 4 ranks with $PKD: PASS, bitwise identical across rank counts
+#     and to the reference of 2026-12-23 (runs_swarm/test1_box).
+#  B. Test 5 s1m16k4 (128^3 L12.5, integer positions, 2 ranks x 8 threads) with $PKD (lists, box around the active
+#     particles, margin).
+#  C. The same with $ALT: a different box (centre shifted by half a gather radius) that also holds every gather ball,
+#     plus counters of the neighbours found only thanks to the margin (SIDMTEST lines). With the margin the
+#     neighbour lists cannot depend on the box: B and C must be bitwise identical (z = 0 snapshot, SIDM lines).
+#     Without it they could differ (runs_swarm/test5_fix a against box: 3 of 3,912 SIDM lines).
+#PBS -N sidm_verify_margin
+#PBS -q workq
+#PBS -l select=1:ncpus=16:mpiprocs=4:mem=16gb
+#PBS -l walltime=2:30:00
+#PBS -j oe
+E=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+source $E
+PKD=${PKD:-$SIDM_ROOT/build_swarm_fin/pkdgrav3}
+ALT=${ALT:-$SIDM_ROOT/build_swarm_alt/pkdgrav3}
+T=$SIDM_ROOT/pkdgrav3/tests/sidm
+C=$T/test5_cosmo
+B=$SIDM_ROOT/runs_swarm/test5_margin
+echo "node $(hostname); git $(git -C $SIDM_ROOT/pkdgrav3 log --oneline -1); binary $PKD, alt $ALT"
+# A (4 ranks with 4 threads each: -sz 3 has no dedicated MPI thread, which stock pkdgrav3 does not support)
+R=$SIDM_ROOT/runs_swarm/test1_margin; rm -rf $R; mkdir -p $R; cd $R
+for c in "1 15" "2 7" "4 4"; do
+  set -- $c
+  timeout 600 mpirun $MPIRUN_ARGS --bind-to none -np $1 $PKD -sz $2 $T/test1_box/test_box.py np$1 32 500 0.002 > np$1.log 2>&1
+  echo "Test 1 np=$1 sz=$2 exit=$? $(grep 'TEST1 RESULT' np$1.log)"
+done
+unset PYTHONHOME
+$SIDM_ROOT/ana/bin/python $T/compare_npz.py test1 np1 np2 np4
+$SIDM_ROOT/ana/bin/python - <<PY
+import numpy as np
+a = np.load('np1/test1.npz'); b = np.load('$SIDM_ROOT/runs_swarm/test1_box/np1/test1.npz')
+print('Test 1 against 2026-12-23: nScatter equal', np.array_equal(a['nscat'], b['nscat']), int(a['nscat'].sum()) // 2,
+      'events; velocities bitwise', np.array_equal(a['v'].view(np.uint32), b['v'].view(np.uint32)))
+PY
+export PYTHONHOME=$CONDA_PREFIX
+# B and C
+for v in fin alt; do
+  [ $v = fin ] && X=$PKD || X=$ALT
+  t0=$(date +%s)
+  ENV_SH=$E PKD=$X RUNS_DIR=$B/$v RUN=s1m16k4 NP=2 SZ=8 EXTRA='bMemIntegerPosition = True' bash $C/cosmo.pbs > /dev/null 2>&1
+  echo "$v: wall $(( $(date +%s) - t0 )) s"
+done
+F=$B/fin/s1m16k4; A=$B/alt/s1m16k4
+sl() { grep '^SIDM: active' $1/run.log; }
+cmp -s $F/s1m16k4.00100 $A/s1m16k4.00100 && echo "fin/alt: z = 0 snapshot bitwise identical" || echo "fin/alt: z = 0 snapshot DIFFERS"
+echo "fin/alt: SIDM lines $(sl $F | wc -l) / $(sl $A | wc -l), differing $(diff <(sl $F) <(sl $A) | grep -c '^<')"
+grep '^SIDMTEST' $A/run.log | awk '{ s += $4; e += $6; w += $8; i += $10; n++ } END { printf "alt: margin rescues in %d gather calls: sinks %d, neighbours in a gather ball %d, gather instead of kNN %d, among the 32 nearest %d\n", n, s, e, w, i }'
+for r in test5_fix/a test5_fix/box test5_list; do
+  P=$SIDM_ROOT/runs_swarm/$r/s1m16k4
+  [ -f $P/run.log ] || continue
+  cmp -s $P/s1m16k4.00100 $F/s1m16k4.00100 && s=identical || s=differs
+  echo "fin against $r: z = 0 snapshot $s; SIDM lines differing $(diff <(sl $P) <(sl $F) | grep -c '^<') of $(sl $P | wc -l)"
+done
+echo "SIDM passes, fin:"; bash $T/sidm_pass_times.sh $F/run.log
+echo "SIDM passes, alt:"; bash $T/sidm_pass_times.sh $A/run.log | tail -1
