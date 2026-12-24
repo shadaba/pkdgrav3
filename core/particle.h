@@ -148,9 +148,7 @@ static_assert(sizeof(SIDMKEY) == 8 && alignof(SIDMKEY) == 4);
 struct SIDMFIELDS {
     BOOST_HANA_DEFINE_STRUCT(SIDMFIELDS, (SIDMKEY, uKey), // best remaining candidate pair key this round (UINT64_MAX: none)
                              (SIDMKEY, uLastKey),         // key of the last scatter of this particle this sub-step (0: none)
-                             (float, fSigV),              // local 1D velocity dispersion (stored velocity units)
                              (float, fDtSIDM),            // SIDM time step limit (code time units)
-                             (float, fPmax),              // largest pair probability this particle evaluated (last step)
                              (uint32_t, nScatter),        // cumulative number of scatters
                              (uint32_t, uFlags),          // flags (SIDM_FLAG_*, sidm/sidm.h)
                              (float, fElapsed));          // SIDM step of this sub-step (dtGrav / q), in units of dDelta

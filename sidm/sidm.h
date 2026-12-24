@@ -27,7 +27,7 @@
 **  SMX_SIDM_PROPOSE_GATHER (round 1; combiner cache on the neighbours): resets the sub-step state and finds the
 **    nSIDMNeighbors nearest dark particles of every active particle (sidm/sidm_knn.cxx; SMX_SIDM_PROPOSE, the
 **    stock kNN pass, only when nSIDMNeighbors > nSmooth). It
-**    stores ball() = fBall, density(), sidm().fSigV and sidm().fDtSIDM for the active particle i,
+**    stores ball() = fBall and sidm().fDtSIDM (from the kernel density and velocity dispersion) for the active particle i,
 **    then for every neighbour j evaluates, from i's side,
 **        P_ij = 1/2 m_j (sigma(v)/m) v W(r_ij, h_i) dt_i      (physical v, physical W, dt_i of i's rung)
 **    The pair is evaluated again from j's side when j is active, hence the 1/2.

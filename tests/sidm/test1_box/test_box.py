@@ -56,8 +56,7 @@ for k in range(nsteps):
     msr.sidm_scatter(time=t0 + k * gdt, delta=gdt)
 tw = wall.time() - tw
 v1, s1 = state()
-nscat_p = s1[:, 7].view(np.uint32).astype(np.int64)
-pmax = s1[:, 6].max()
+nscat_p = s1[:, 5].view(np.uint32).astype(np.int64)  # SIDMFIELDS column 5 = nScatter (see PKDGRAV.get_array)
 N_scat = nscat_p.sum() / 2
 N_exp = 0.5 * n * 1.0 * nsteps * gdt
 dP = np.linalg.norm(m * v1.sum(0) - P0) / norm
@@ -69,7 +68,7 @@ checks = [
     ('momentum', dP < 1e-6, f'|dP|/sum m|v| = {dP:.2e}'),
     ('energy', dE < 1e-6, f'|dE|/E0 = {dE:.2e}'),
 ]
-print(f'TEST1 N = {n}, steps = {nsteps}, Gamma dt = {gdt}, max P_ij = {pmax:.2e}, wall = {tw:.1f} s')
+print(f'TEST1 N = {n}, steps = {nsteps}, Gamma dt = {gdt}, wall = {tw:.1f} s (max P_ij: the SIDM lines)')
 ok = True
 for name, flag, msg in checks:
     ok &= bool(flag)

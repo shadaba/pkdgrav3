@@ -28,8 +28,9 @@ static inline TinyVector<double, 3> sidmVel(const sidmParams& S, particleStore::
     return v;
 }
 
-/* Kernel density and 1D velocity dispersion of particle P from its neighbour list. */
-static void sidmDensitySigma(PKD pkd, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList) {
+/* Kernel density and 1D velocity dispersion of particle P from its neighbour list, in float (as the float fields
+** that held them did); sets ball() = fBall. */
+static void sidmDensitySigma(PKD pkd, particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, float& fRho, float& fSigV) {
     const double ih = 2.0 / fBall; // fBall = 2h
     double rho = 0.0;
     TinyVector<double, 3> vsum(0.0);
@@ -44,18 +45,31 @@ static void sidmDensitySigma(PKD pkd, particleStore::ParticleReference& P, float
         v2sum += mw * dot(v, v);
     }
     P.set_ball(fBall);
-    P.set_density(rho);
+    fRho = rho;
     double sig2 = 0.0;
     if (rho > 0.0) {
         TinyVector<double, 3> vmean = vsum / rho;
         sig2 = v2sum / rho - dot(vmean, vmean);
         if (sig2 < 0.0) sig2 = 0.0;
     }
-    P.sidm().fSigV = sqrt(sig2 / 3.0);
+    fSigV = sqrt(sig2 / 3.0);
 }
 
+/* SIDM time step: kappa / (rho_phys <sigma v>), <.> over the pair speeds of a local Maxwellian of 1D dispersion
+** sigma_1D (constant sigma/m: sigma/m <v>, <v> = 4/sqrt(pi) sigma_1D) */
+static float sidmDtSIDM(const sidmParams& S, float fRho, float fSigV) {
+    const double vchar = 4.0 / sqrt(M_PI) * fSigV * S.dVelFac;
+    const double rate = S.dWKms <= 0.0 ? fRho * S.dRhoFac * S.dSigmaCode * vchar // as before (bitwise)
+                                       : fRho * S.dRhoFac * sidmMeanSigmaV(S, fSigV * S.dVelFac);
+    return rate > 0.0 ? S.dKappa / rate : HUGE_VALF;
+}
+
+/* SMX_SIDM_DENSITY (diagnostic, tests/sidm/phase1): ball(), density() and the SIDM time step fDtSIDM of the proposals */
 void sidmDensity(particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, SMF* smf) {
-    sidmDensitySigma(smf->pkd, P, fBall, nSmooth, nnList);
+    float fRho, fSigV;
+    sidmDensitySigma(smf->pkd, P, fBall, nSmooth, nnList, fRho, fSigV);
+    P.set_density(fRho);
+    P.sidm().fDtSIDM = sidmDtSIDM(smf->sidm, fRho, fSigV);
 }
 
 /*
@@ -68,7 +82,7 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
     const double ih = 2.0 / fBall;
     const uint64_t idP = P.order();
     const TinyVector<double, 3> vP = sidmVel(S, P);
-    double pmax = ps.fPmax;
+    double pmax = 0.0;
     uint64_t best = ps.uKey;
     uint32_t nOpen = 0;
     for (int i = 0; i < nSmooth; ++i) {
@@ -94,7 +108,7 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
         }
     }
     ps.uKey = best;
-    ps.fPmax = pmax;
+    if (float(pmax) > pkd->sidmw.fPmax) pkd->sidmw.fPmax = pmax; // the stats' max over the proposers (float, as before)
     if (nOpen) ps.uFlags |= SIDM_FLAG_PROPOSER;
     else ps.uFlags &= ~SIDM_FLAG_PROPOSER;
     ps.uFlags = sidmSetNOpen(ps.uFlags, nOpen);
@@ -146,16 +160,17 @@ static void sidmHintNeighbours(PKD pkd, const sidmParams& S, particleStore::Part
     }
 }
 
-static_assert(sizeof(SIDMFIELDS) == 40, "modules/PKDGRAV.py reads SIDMFIELDS as 10 x 4 bytes");
+static_assert(sizeof(SIDMFIELDS) == 32, "modules/PKDGRAV.py reads SIDMFIELDS as 8 x 4 bytes");
 
 /*
 ** SMX_SIDM_PROPOSE_GATHER resets the sub-step state and makes the first proposal of every active particle
 ** (sidm/sidm_knn.cxx); SMX_SIDM_PROPOSE (stock kNN) handles those not done (nSIDMNeighbors > nSmooth only).
-** Both set ball, density, fSigV and fDtSIDM.
+** Both set ball and fDtSIDM.
 */
 /* The resets of the passes visit the marked blocks only (sidm/sidm_work.h): no other particle holds
 ** sub-step state. They write a particle only where a value changes. */
 static void sidmResetSubStep(PKD pkd) {
+    pkd->sidmw.fPmax = 0.0f;
     pkd->sidmw.for_marked(pkd->Local(), [pkd](int32_t i) {
         auto p = pkd->particles[i];
         auto& s = p.sidm();
@@ -163,7 +178,6 @@ static void sidmResetSubStep(PKD pkd) {
         if (s.uLastKey != 0) s.uLastKey = 0;
         const uint32_t f = s.uFlags & (SIDM_FLAG_DUE | SIDM_RUNG_MASK);
         if (f != s.uFlags) s.uFlags = f;
-        if (sidmActive(p) && s.fPmax != 0.0f) s.fPmax = 0.0f;
     });
 }
 void SmoothHelperSIDMProposeGather::init(void* pIn) {
@@ -188,14 +202,10 @@ void SmoothHelperSIDMPropose::initialize_local() {
 void sidmPropose(particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, SMF* smf) {
     PKD pkd = smf->pkd;
     const sidmParams& S = smf->sidm;
-    sidmDensitySigma(pkd, P, fBall, nSmooth, nnList);
+    float fRho, fSigV;
+    sidmDensitySigma(pkd, P, fBall, nSmooth, nnList, fRho, fSigV);
     auto& ps = P.sidm();
-    /* SIDM time step: kappa / (rho_phys <sigma v>), <.> over the pair speeds of a local Maxwellian of 1D dispersion
-    ** sigma_1D (constant sigma/m: sigma/m <v>, <v> = 4/sqrt(pi) sigma_1D) */
-    const double vchar = 4.0 / sqrt(M_PI) * ps.fSigV * S.dVelFac;
-    const double rate = S.dWKms <= 0.0 ? P.density() * S.dRhoFac * S.dSigmaCode * vchar // as before (bitwise)
-                                       : P.density() * S.dRhoFac * sidmMeanSigmaV(S, ps.fSigV * S.dVelFac);
-    ps.fDtSIDM = rate > 0.0 ? S.dKappa / rate : HUGE_VALF;
+    ps.fDtSIDM = sidmDtSIDM(S, fRho, fSigV);
     sidmCandidates(pkd, S, P, fBall, nSmooth, nnList, true);
     sidmHintNeighbours(pkd, S, P, nSmooth, nnList);
     ps.uFlags |= SIDM_FLAG_DONE;

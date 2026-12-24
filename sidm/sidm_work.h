@@ -31,6 +31,7 @@ struct sidmWork {
     std::vector<std::uint8_t> marked;    // per block of local indices: 1 if marked
     std::vector<std::uint32_t> blocks;   // the marked blocks
     std::uint64_t nScatterSum = 0;       // sum of nScatter over this thread's particles at the last full scan + 2 per scatter done here
+    float fPmax = 0.0f;                  // largest P_ij evaluated by this thread's proposers since the proposal pass began
     bool bInit = false;                  // a full scan has established the state above
 
     void mark(std::int32_t i) {

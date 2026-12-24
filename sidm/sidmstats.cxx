@@ -140,9 +140,9 @@ int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut)
         ++out.nActive;
         if (!(s.uFlags & SIDM_FLAG_DONE)) ++out.nNotDone;
         if (s.uFlags & SIDM_FLAG_PROPOSER) out.nOpen += sidmNOpen(s.uFlags);
-        out.fPmaxActive = std::max(out.fPmaxActive, double(s.fPmax));
         if (s.fDtSIDM > 0.0f) out.dtMinActive = std::min(out.dtMinActive, double(s.fDtSIDM));
     }
+    out.fPmaxActive = pkd->sidmw.fPmax;
     out.nScatterTotal = pkd->sidmw.nScatterSum;
     return sizeof(output);
 }

@@ -12,7 +12,7 @@ struct SIDMStats {
     std::uint64_t nActive;       // active dark-matter particles
     std::uint64_t nNotDone;      // active dark particles without a proposal this sub-step (need the kNN pass)
     std::uint64_t nOpen;         // open candidate pairs still to be executed (sum over proposers)
-    double fPmaxActive;          // largest pair probability evaluated by an active particle in its last step
+    double fPmaxActive;          // largest pair probability evaluated by a proposer since the proposal pass began
     double dtMinActive;          // smallest SIDM time step limit among active particles
     double dCover;               // PREPARE: sum of the SIDM steps dt (units of dDelta) of the particles due now
     std::int32_t iMaxRungActive; // PREPARE: deepest rung of the active dark particles (-1: none), the deepest of all

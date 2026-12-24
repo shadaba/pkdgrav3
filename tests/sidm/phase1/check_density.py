@@ -4,7 +4,9 @@ Run inside pkdgrav3:  [mpirun -np R] pkdgrav3 [-sz T] check_density.py [outdir]
 A periodic box of N=16^3 random particles with Maxwellian velocities is written as tipsy,
 loaded, and smoothed with SMX_SIDM_DENSITY (n=32). Checks:
   1. rho equals the built-in SMX_DENSITY result (same kernel and neighbour count),
-  2. fBall, rho and the 1D velocity dispersion equal a brute-force numpy calculation,
+  2. fBall, rho and the 1D velocity dispersion equal a brute-force numpy calculation (the dispersion is not
+     stored: it is recovered from the SIDM time step, fDtSIDM = kappa / (rho sigma/m 4/sqrt(pi) sigma_1D) for
+     constant sigma/m without cosmology, which SMX_SIDM_DENSITY computes as the proposals do),
   3. the arrays are saved (sorted by iOrder) so runs with different rank counts can be compared.
 """
 import os, sys
@@ -25,7 +27,9 @@ mass = np.float32(1.0 / n)
 fn = os.path.join(outdir, 'box16.std')
 write_tipsy_dark(fn, pos, vel, mass)
 
-time = msr.load(fn, bDoSIDM=True, bPeriodic=True, bEwald=False, bDoGravity=False, nSIDMNeighbors=NS)
+KAPPA, SIGMA_M = 0.04, 1.0
+time = msr.load(fn, bDoSIDM=True, bPeriodic=True, bEwald=False, bDoGravity=False, nSIDMNeighbors=NS, bDoDensity=True,  # density field
+                dSIDMCrossSection=SIGMA_M, dSIDMVelScale=0.0, dSIDMTimestepKappa=KAPPA)
 msr.domain_decompose()
 msr.build_tree()
 msr.smooth(SMOOTH_TYPE.SMOOTH_TYPE_SIDM_DENSITY, n=NS, time=time)
@@ -33,7 +37,8 @@ msr.reorder()
 rho = msr.get_array(PKD_FIELD.FIELD_DENSITY, time=time).astype(np.float64)
 ball = msr.get_array(PKD_FIELD.FIELD_BALL, time=time).astype(np.float64)
 sidm = msr.get_array(PKD_FIELD.FIELD_SIDM, time=time)
-sigv = sidm[:, 4].astype(np.float64)  # SIDMFIELDS column 4 = fSigV (see PKDGRAV.get_array)
+fdt = sidm[:, 4].astype(np.float64)  # SIDMFIELDS column 4 = fDtSIDM (see PKDGRAV.get_array)
+sigv = KAPPA / (rho * SIGMA_M * 4.0 / np.sqrt(np.pi) * fdt)
 msr.domain_decompose()
 msr.build_tree()
 msr.smooth(SMOOTH_TYPE.SMOOTH_TYPE_DENSITY, n=NS, time=time)
