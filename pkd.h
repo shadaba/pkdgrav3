@@ -49,6 +49,7 @@
 #include "core/bound.h"
 #include "eEOS/eEOS_struct.h"
 #include "chemistry.h"
+#include "sidm/sidm_work.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -553,6 +554,7 @@ class pkdContext : public Integerize {
     */
     uint8_t uMinRungActive;
     uint8_t uMaxRungActive;
+    sidmWork sidmw; // SIDM: the particles of the current SIDM sub-step
 
     /*
     ** Ewald summation setup.

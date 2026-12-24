@@ -88,7 +88,10 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
         if (k <= ps.uLastKey || k <= qs.uLastKey) continue; // executed, or ordered before a scatter already done
         ++nOpen;
         if (k < best) best = k;
-        if (k < qs.uKey) qs.uKey = k;
+        if (k < qs.uKey) {
+            qs.uKey = k;
+            if (nnList[i].iPid == pkd->Self()) pkd->sidmw.mark(nnList[i].iIndex); // own particle (others: combine)
+        }
     }
     ps.uKey = best;
     ps.fPmax = pmax;
@@ -97,10 +100,18 @@ static void sidmCandidates(PKD pkd, const sidmParams& S, particleStore::Particle
     ps.uFlags = sidmSetNOpen(ps.uFlags, nOpen);
 }
 
+/* Local index of a particle of this thread (a combine's destination) */
+static inline int32_t sidmLocalIndex(PKD pkd, const void* p) {
+    return int32_t((static_cast<const char*>(p) - reinterpret_cast<const char*>(pkd->Particle(0))) / ptrdiff_t(pkd->particles.ParticleSize()));
+}
 static void sidmKeyMin(PKD pkd, void* dst, const void* src) {
     auto P1 = pkd->particles[static_cast<PARTICLE*>(dst)];
     auto P2 = pkd->particles[static_cast<const PARTICLE*>(src)];
-    P1.sidm().uKey = std::min(P1.sidm().uKey, P2.sidm().uKey);
+    const uint64_t k = P2.sidm().uKey;
+    if (k < P1.sidm().uKey) {
+        P1.sidm().uKey = k;
+        pkd->sidmw.mark(sidmLocalIndex(pkd, dst));
+    }
 }
 /* Round 1 also carries the fDtSIDM hints (sidmHintNeighbours): cached copies start at HUGE_VALF */
 static void sidmKeyDtMin(PKD pkd, void* dst, const void* src) {
@@ -141,18 +152,18 @@ static_assert(sizeof(SIDMFIELDS) == 40, "modules/PKDGRAV.py reads SIDMFIELDS as 
 ** SMX_SIDM_PROPOSE_GATHER resets the sub-step state; SMX_SIDM_PROPOSE (kNN) then handles the
 ** active particles that were not done. Both set ball, density, fSigV, fDtSIDM and SIDM_FLAG_BALL.
 */
-/* The resets of the passes write a particle only where a value changes: most particles hold no key or flag of
-** the last sub-step, and a particle that is only read is not written back to memory (these loops are
-** memory bound at large N per thread). */
+/* The resets of the passes visit the marked blocks only (sidm/sidm_work.h): no other particle holds
+** sub-step state. They write a particle only where a value changes. */
 static void sidmResetSubStep(PKD pkd) {
-    for (auto& p : pkd->particles) {
+    pkd->sidmw.for_marked(pkd->Local(), [pkd](int32_t i) {
+        auto p = pkd->particles[i];
         auto& s = p.sidm();
         if (s.uKey != SIDM_NO_KEY) s.uKey = SIDM_NO_KEY;
         if (s.uLastKey != 0) s.uLastKey = 0;
         const uint32_t f = s.uFlags & (SIDM_FLAG_DUE | SIDM_RUNG_MASK | SIDM_FLAG_BALL);
         if (f != s.uFlags) s.uFlags = f;
         if (sidmActive(p) && s.fPmax != 0.0f) s.fPmax = 0.0f;
-    }
+    });
 }
 void SmoothHelperSIDMProposeGather::init(void* pIn) {
     sidmInitRound1(pkd, pIn);
@@ -200,8 +211,10 @@ void SmoothHelperSIDMRepropose::combine(void* dst, const void* src, const void* 
     sidmKeyMin(pkd, dst, src);
 }
 void SmoothHelperSIDMRepropose::initialize_local() {
-    for (auto& p : pkd->particles)
+    pkd->sidmw.for_marked(pkd->Local(), [this](int32_t i) {
+        auto p = pkd->particles[i];
         if (p.sidm().uKey != SIDM_NO_KEY) p.sidm().uKey = SIDM_NO_KEY;
+    });
 }
 void sidmRepropose(particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, SMF* smf) {
     sidmCandidates(smf->pkd, smf->sidm, P, fBall, nSmooth, nnList, false);
@@ -221,11 +234,14 @@ void SmoothHelperSIDMScatter::combine(void* dst, const void* src, const void* ke
         P1.velocity() = P2.velocity();
         P1.sidm().nScatter = P2.sidm().nScatter;
         P1.sidm().uLastKey = P2.sidm().uLastKey;
+        pkd->sidmw.mark(sidmLocalIndex(pkd, dst)); // marked already (it held the key); kept for safety
     }
 }
 void SmoothHelperSIDMScatter::initialize_local() {
-    for (auto& p : pkd->particles)
+    pkd->sidmw.for_marked(pkd->Local(), [this](int32_t i) {
+        auto p = pkd->particles[i];
         if (p.sidm().uFlags & SIDM_FLAG_SCATTERED) p.sidm().uFlags &= ~SIDM_FLAG_SCATTERED;
+    });
 }
 
 void sidmScatter(particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, SMF* smf) {
@@ -259,6 +275,7 @@ void sidmScatter(particleStore::ParticleReference& P, float fBall, int nSmooth, 
         Q.velocity() = vcm - (mi / M) * vrel * e - sj;
         ++ps.nScatter;
         ++qs.nScatter;
+        pkd->sidmw.nScatterSum += 2; // the counts summed by ServiceSIDMStats
         ps.uLastKey = k;
         qs.uLastKey = k;
         qs.uFlags |= SIDM_FLAG_SCATTERED;

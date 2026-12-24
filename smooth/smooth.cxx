@@ -734,8 +734,9 @@ void smSmooth(SMX smx, SMF* smf) {
         break;
     case SMX_SIDM_PROPOSE:
         /* kNN fallback: the active particles that SMX_SIDM_PROPOSE_GATHER did not handle */
-        for (auto& p : pkd->particles) {
-            if (sidmActive(p) && !(p.sidm().uFlags & SIDM_FLAG_DONE)) {
+        for (auto i : pkd->sidmw.due) {
+            auto p = pkd->particles[i];
+            if (!(p.sidm().uFlags & SIDM_FLAG_DONE)) {
                 smSmoothSingle(smx, smf, p, ROOT, 0);
                 pkd->mdl->CacheCheck();
             }
@@ -961,19 +962,22 @@ uint64_t smReSmooth(SMX smx, SMF* smf, int iSmoothType) {
         nSmoothed = sidmProposeNodes(smx, smf); /* sidm/sidm_node.cxx */
         break;
     case SMX_SIDM_REPROPOSE:
-        for (auto& p : pkd->particles) {
-            if (p.is_active() && p.is_dark() && (p.sidm().uFlags & SIDM_FLAG_PROPOSER)) {
+        /* Only active particles propose (sidm/sidm_work.h lists them) */
+        for (auto i : pkd->sidmw.due) {
+            auto p = pkd->particles[i];
+            if (p.sidm().uFlags & SIDM_FLAG_PROPOSER) {
                 smReSmoothSingle(smx, smf, p, p.ball());
                 nSmoothed++;
             }
         }
         break;
     case SMX_SIDM_SCATTER:
-        /* Returns the number of particles that hold a candidate key (0: this sub-step is done) */
-        for (auto& p : pkd->particles) {
-            if (p.is_dark() && p.sidm().uKey != SIDM_NO_KEY) {
+        /* The proposers that hold a key; returns their number */
+        for (auto i : pkd->sidmw.due) {
+            auto p = pkd->particles[i];
+            if (p.sidm().uKey != SIDM_NO_KEY && (p.sidm().uFlags & SIDM_FLAG_PROPOSER)) {
                 nSmoothed++;
-                if (p.is_active()) smReSmoothSingle(smx, smf, p, p.ball());
+                smReSmoothSingle(smx, smf, p, p.ball());
             }
         }
         break;

@@ -65,6 +65,13 @@ void MSR::SIDMSetSMF(SMF* smf, double dTime, double dDelta) {
     s.uStep = iSIDMPass == 0 ? bits : sidmMix(bits ^ (uint64_t(iSIDMPass) * 0x9e3779b97f4a7c15ULL)); // own draws per pass
 }
 
+/* End of an SIDM sub-step: clear the sub-step state of the particles it involved (sidm/sidm_work.h) */
+static void SIDMFinish(mdl::mdlClass* mdl, ServiceSIDMStats::input in) {
+    in.iMode = SIDMStatsInput::FINISH;
+    ServiceSIDMStats::output st;
+    mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
+}
+
 /*
 ** One SIDM sub-step. bSIDMRungs (main time-stepping loop): at the end of each of its gravity steps a
 ** particle is evaluated with probability q = min(1, dtGrav / min(fDtSIDM, dSIDMMaxGravSteps dtGrav)),
@@ -122,6 +129,8 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     static_assert(sizeof(in.uStep) == sizeof(dTime));
     std::memcpy(&in.uStep, &dTime, sizeof(in.uStep));
     in.iMode = SIDMStatsInput::PREPARE; // mark the particles that take an SIDM step now
+    in.bFull = uRung == 0;              // top step: clear every particle (sidm/sidm_work.h)
+    in.iPad = 0;
     ServiceSIDMStats::output st;
     mdl->RunService<ServiceSIDMStats>(sizeof(in), &in, &st, sizeof(st));
     const double dCoverNow = st.dCover;
@@ -152,6 +161,7 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
         }
         if (bRateOnly) { // start of a run: only the rates (fDtSIDM) for the first gravity rungs; nothing scatters
             print("SIDM: rates of {} particles (start of run), min dtSIDM {:.3e}\n", st.nActive, st.dtMinActive);
+            SIDMFinish(mdl, in);
             return;
         }
         if (iPass == 0 && nSIDMPasses == 1 && dPcap > 0.0 && st.fPmaxActive > dPcap) {
@@ -177,6 +187,7 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     const int nPasses = nSIDMPasses;
     nSIDMPasses = 1;
     iSIDMPass = 0;
+    SIDMFinish(mdl, in);
     /* Next SIDM rung of the particles evaluated this sub-step (their velocities are final now) */
     /* Diagnostics: events this sub-step, largest pair probability, smallest SIDM time step */
     // Coverage: summed SIDM step of the evaluated particles, in units of dDelta; over a run it should equal

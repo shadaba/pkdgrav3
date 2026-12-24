@@ -1,5 +1,5 @@
 /*  This file is part of PKDGRAV3 (http://www.pkdgrav.org/).
- *  SIDM diagnostics: reduction over all particles after a scattering sub-step.
+ *  SIDM sub-step services: the particles due now (PREPARE), counts over them (COUNT), the end of a sub-step (FINISH).
  */
 #ifndef SIDM_SIDMSTATS_H
 #define SIDM_SIDMSTATS_H
@@ -29,13 +29,16 @@ struct SIDMStats {
 };
 
 struct SIDMStatsInput {
-    enum { COUNT, PREPARE };
+    // COUNT: counts over the active particles; PREPARE: find them first; FINISH: clear the sub-step state (end of it)
+    enum { COUNT, PREPARE, FINISH };
     double dDelta;         // top-level time step
     double dMaxGravSteps;  // an SIDM step spans at most this many of the particle's current gravity steps
     std::int32_t bElapsed; // per-particle SIDM steps (fElapsed); otherwise every active particle is due
     std::int32_t iMode;    // PREPARE: mark the particles that take an SIDM step now
     std::uint64_t uSeed;   // iSIDMSeed
     std::uint64_t uStep;   // sub-step id (bits of dTime), as in sidmParams
+    std::int32_t bFull;    // PREPARE: clear the sub-step state of every particle first (rung 0: all particles are active)
+    std::int32_t iPad;
 };
 
 class ServiceSIDMStats : public TraverseCount<SIDMStats> {

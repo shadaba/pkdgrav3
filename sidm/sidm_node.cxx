@@ -103,14 +103,14 @@ uint64_t sidmProposeNodes(SMX smx, SMF* smf) {
     std::vector<NN> nn(k);
     auto byDist = [](const std::pair<double, int>& a, const std::pair<double, int>& b) { return a.first < b.first; };
 
-    for (auto i = NRESERVED_NODES; i < pkd->Nodes() - 1; ++i) {
-        auto node = pkd->tree[i];
-        if (!node->is_bucket()) continue;
+    // The active particles by bucket, as listed by ServiceSIDMStats PREPARE (sidm/sidm_work.h)
+    const auto& W = pkd->sidmw;
+    for (size_t g = 0; g < W.dueBucket.size(); ++g) {
+        const size_t j1 = g + 1 < W.dueBucket.size() ? size_t(W.dueBucket[g + 1]) : W.due.size();
         sinks.clear();
         TinyVector<double, 3> lo(HUGE_VAL), hi(-HUGE_VAL);
-        for (auto pj = node->lower(); pj <= node->upper(); ++pj) {
-            auto p = pkd->particles[pj];
-            if (!sidmActive(p)) continue;
+        for (size_t j = W.dueBucket[g]; j < j1; ++j) {
+            auto p = pkd->particles[W.due[j]];
             if (!(sidmGatherBall(p) > 0.0f)) continue;
             const TinyVector<double, 3> r = p.position();
             lo = blitz::min(lo, r);
