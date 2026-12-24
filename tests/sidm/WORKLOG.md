@@ -928,6 +928,64 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   it (not yet tested). Memory: +46 MB per rank (+44 B per particle; record difference 48 B). 2048^3 L200: CDM 74.5
   B per particle (sim_81) + ~48-53 B -> ~123-128 B, 1.06-1.10 TB, 74-76% of 3 nodes x 480 GB (was 1.21 TB, 84%).
 
+### 2026-12-24 (night): CDM with SIDM's particle record, side by side
+- User: test the padded-CDM case. (A first, sequential version, layout128 of 2026-12-23, ran CDM padded to 80 B with
+  ID, mass, soft, groups, ball and VelSmooth: rung-0 268 against 273 Gflop/s, wall +8%; runs one after the other on
+  a shared node, and a different layout, 8-byte ID first.)
+- Per call, side3 (side_phases.sh, new: the side3 table's sums plus calls and record): domain decomposition CDM 25.3 /
+  28.4 ms, SIDM 60.5 / 62.2 ms (1272 / 1280 calls); tree build CDM 25.5 / 27.1 ms, SIDM 40.0 / 42.8 ms (4487 / 3942
+  builds). The tree build also reads acceleration and ball when present (domains/tree.cxx: node acceleration sum
+  and the SPH box of balls), which a CDM record has not.
+- pkdgrav3_pad (155ad88f + 2 lines in master.cxx getMemoryModel, test only, not on the branch):
+  `if (getenv("SIDM_TEST_PAD")) mMemoryModel |= PKD_MODEL_SIDM | PKD_MODEL_BALL | PKD_MODEL_ACCELERATION;`
+  i.e. SIDM's exact record (header 0-8, position 8-20, velocity 20-32, acceleration 32-44, potential 44-48, ball
+  48-52, SIDMFIELDS 52-84), zeroed and never used (bDoSIDM off: no SIDM passes, no dtSIDM rung limit; gravity
+  reads fDtSIDM = 0 and stores the acceleration, as in SIDM). side_pad (side2.pbs 1802956, as side3: 2 x 14 CPUs,
+  2 ranks x 7 threads, sets swapped for round 2): CDM against CDM + SIDM_TEST_PAD=1, one binary (build_swarm_pad).
+- side_pad round 1 (compute-1-2, side_phases.sh): CDM 36 B / padded 84 B: wall 1435 / 1534 s (1.07), gravity 1205 /
+  1221 s (1.01), domain decomposition 21.0 / 41.4 ms per call (1.97), tree build 22.0 / 32.4 ms (1.47), drift 7 / 13 s,
+  other 98 / 103 s; max RSS 1.598 / 1.639 GB per rank. Gravity does not follow the record; decomposition, tree builds
+  and drift do (as the sequential layout128 test found for gravity on 2026-12-23).
+  Round 2 (sets swapped): wall 1415 / 1526 s (1.08), gravity 1196 / 1223 s, decomposition 21.3 / 42.2 ms, tree 22.0 /
+  32.4 ms, drift 7 / 13 s, max RSS 1.598 / 1.639 GB. Rung-0 gravity (101 calls, Gflop ratio 1.0000) 1.024 / 1.026.
+  All four z = 0 snapshots bitwise identical to side3's CDM (trim build): the padding is inert.
+  So the record costs ~7% of the wall at 128^3 for 48 B, nearly all in decomposition, tree builds and drift (~12%
+  of a 2048^3 CDM run, sim_81's last 71 h: decomposition 3.5%, tree 7.5%, drift 0.9%, gravity 85%). SIDM's 25-30%
+  slower rung-0 gravity (side3) is not the record.
+- Step (3), 72 -> 56 B (pair keys and flags in an array of their own, with a second combiner cache in every SIDM
+  pass): would save about a third of the record's cost, ~1.5% of a SIDM run at 128^3 and ~2.5% at 2048^3, against
+  slower passes and every pass rewritten. Not done.
+- User: go ahead with (1) the tree build's unused sums and (2) 84 -> 72 B; (3) 72 -> 56 B if the padded run says it
+  pays.
+- 8334ce70 (1): domains/tree.cxx Create() summed m a and combined the SPH box of balls over every particle whenever
+  the particles carry an acceleration or a ball, and dropped both (no node field). Now only with the node field.
+- 145e4bb0 (2): ball, fElapsed and the open-candidate count (needed only by the active particles of a sub-step,
+  during it) live in slots beside sidmWork::due (dueBall, dueElapsed, dueOpen; the loops over due[] set iSlot);
+  nScatter shares uFlags (bits 12-31, saturating at 2^20 - 1; nOpen gave up bits 16-31). SIDMFIELDS 32 -> 24 B, no
+  BALL field: particle 84 -> 72 B (integer positions; 96 -> 80 B with doubles). Phase 1's diagnostic asks for its ball
+  field (bMemBall = True). PKDGRAV.py: SIDMFIELDS as 6 x 4 B, the tests take nScatter = column 5 >> 12.
+  RAM: the slots hold every active particle of a sub-step, and the first sub-step has all particles active (fDtSIDM
+  = 0: q = 1; 262144 of 262144 at 64^3), and the vectors keep that capacity: memory falls by ~3 B per particle
+  (13 B of record with the 10% extra store, 10 B of slots), not 13 B.
+  Mac (-sz 4 / 6 / 3, nice 19), each against the 84-B build (pkdgrav3_trim), the two built from 155ad88f + changes:
+  | check | result |
+  | Test 1 (32^3, 500 steps) | PASS; nScatter and velocities identical, 500 / 500 SIDM lines identical |
+  | Phase 1 check_density | PASS, all arrays identical |
+  | Test 1v 160^3, W = 1 and 0 | PASS (-1.43 / -0.06 sigma, chi2 p 0.149 / 0.522), arrays and TEST1V lines identical |
+  | 64^3 L12.5 sigma/m = 1, cap 16, kappa 0.04, 100 steps | z = 0 snapshot bitwise identical, 5134 / 5134 SIDM lines |
+  | same, 10 steps to z = 2, checkpoint at 5, restored | restored snapshot and 3419 SIDM lines identical |
+  | same, nSIDMNeighbors = 80 (stock kNN fallback for all) | snapshot and 2567 SIDM lines identical |
+  (A restored run differs from the uninterrupted one in both builds alike: the restore decomposes anew.)
+- swarm build note: cmake 4.5 of the conda env failed at random module files ("cmListFileCache: error can not open
+  file") with the login shell's 1024 open files; `ulimit -n 8192` first fixes it (build_swarm_rec72, 145e4bb0).
+- Queued: verify_bitwise 1802962 (rec72 against test5_fix/knn); side_rec 1802963 (SIDM 84 B against SIDM 72 B,
+  side by side); side4 1802964 (CDM against SIDM 72 B, as side3).
+- SIDM's gravity at equal work: in side3 the SIDM threads computed ~23% longer than CDM's for the same Gflop (rung 0:
+  wall x mean computing = 127.8 / 103.9 s per thread, round 1), so it is per flop, not only balance. side_s0 (1802969,
+  queued): CDM against s0 (cosmo.pbs: sigma/m = 1e-12, every SIDM pass runs, nothing scatters; Mac 64^3 to z = 2:
+  no scatter, 2590 gravity calls as CDM, final snapshot bitwise identical to CDM's), both the 72-B build: the same
+  gravity work call by call, so a slower gravity there comes from what the SIDM passes leave behind, not the physics.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
