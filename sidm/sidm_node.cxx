@@ -13,6 +13,7 @@
 #endif
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <vector>
 #include "smooth/smooth.h"
 #include "sidm/sidm.h"
@@ -89,6 +90,9 @@ void collect(SMX smx, const TinyVector<double, 3>& c, const TinyVector<double, 3
 } // namespace
 
 uint64_t sidmProposeNodes(SMX smx, SMF* smf) {
+    // Test switch: SIDM_KNN_ONLY=1 leaves every active particle to the kNN pass (same neighbour lists and results)
+    static const bool bKnnOnly = std::getenv("SIDM_KNN_ONLY") != nullptr;
+    if (bKnnOnly) return 0;
     PKD pkd = smx->pkd;
     auto mdl = pkd->mdl;
     const int k = smf->sidm.nNeighbors;
@@ -103,17 +107,25 @@ uint64_t sidmProposeNodes(SMX smx, SMF* smf) {
         auto node = pkd->tree[i];
         if (!node->is_bucket()) continue;
         sinks.clear();
-        const TinyVector<double, 3> c = node->bound().center();
-        TinyVector<double, 3> A(0.0);
+        TinyVector<double, 3> lo(HUGE_VAL), hi(-HUGE_VAL);
         for (auto pj = node->lower(); pj <= node->upper(); ++pj) {
             auto p = pkd->particles[pj];
             if (!sidmActive(p)) continue;
-            const float R = sidmGatherBall(p);
-            if (!(R > 0.0f)) continue;
-            A = blitz::max(A, abs(p.position() - c) + double(R));
+            if (!(sidmGatherBall(p) > 0.0f)) continue;
+            const TinyVector<double, 3> r = p.position();
+            lo = blitz::min(lo, r);
+            hi = blitz::max(hi, r);
             sinks.push_back(&p);
         }
         if (sinks.empty()) continue;
+        // The box around the sinks (not the whole bucket): with one or two active particles in a bucket,
+        // as in most sub-steps, it is ~3x smaller in volume.
+        const TinyVector<double, 3> c = 0.5 * (lo + hi);
+        TinyVector<double, 3> A(0.0);
+        for (PARTICLE* ps : sinks) {
+            auto P = pkd->particles[ps];
+            A = blitz::max(A, abs(P.position() - c) + double(sidmGatherBall(P)));
+        }
 
         list.clear();
         if (smx->bPeriodic) {
