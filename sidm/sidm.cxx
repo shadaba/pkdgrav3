@@ -141,13 +141,17 @@ static_assert(sizeof(SIDMFIELDS) == 40, "modules/PKDGRAV.py reads SIDMFIELDS as 
 ** SMX_SIDM_PROPOSE_GATHER resets the sub-step state; SMX_SIDM_PROPOSE (kNN) then handles the
 ** active particles that were not done. Both set ball, density, fSigV, fDtSIDM and SIDM_FLAG_BALL.
 */
+/* The resets of the passes write a particle only where a value changes: most particles hold no key or flag of
+** the last sub-step, and a particle that is only read is not written back to memory (these loops are
+** memory bound at large N per thread). */
 static void sidmResetSubStep(PKD pkd) {
     for (auto& p : pkd->particles) {
         auto& s = p.sidm();
-        s.uKey = SIDM_NO_KEY;
-        s.uLastKey = 0;
-        s.uFlags &= SIDM_FLAG_DUE | SIDM_RUNG_MASK | SIDM_FLAG_BALL;
-        if (sidmActive(p)) s.fPmax = 0.0f;
+        if (s.uKey != SIDM_NO_KEY) s.uKey = SIDM_NO_KEY;
+        if (s.uLastKey != 0) s.uLastKey = 0;
+        const uint32_t f = s.uFlags & (SIDM_FLAG_DUE | SIDM_RUNG_MASK | SIDM_FLAG_BALL);
+        if (f != s.uFlags) s.uFlags = f;
+        if (sidmActive(p) && s.fPmax != 0.0f) s.fPmax = 0.0f;
     }
 }
 void SmoothHelperSIDMProposeGather::init(void* pIn) {
@@ -196,7 +200,8 @@ void SmoothHelperSIDMRepropose::combine(void* dst, const void* src, const void* 
     sidmKeyMin(pkd, dst, src);
 }
 void SmoothHelperSIDMRepropose::initialize_local() {
-    for (auto& p : pkd->particles) p.sidm().uKey = SIDM_NO_KEY;
+    for (auto& p : pkd->particles)
+        if (p.sidm().uKey != SIDM_NO_KEY) p.sidm().uKey = SIDM_NO_KEY;
 }
 void sidmRepropose(particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, SMF* smf) {
     sidmCandidates(smf->pkd, smf->sidm, P, fBall, nSmooth, nnList, false);
@@ -219,7 +224,8 @@ void SmoothHelperSIDMScatter::combine(void* dst, const void* src, const void* ke
     }
 }
 void SmoothHelperSIDMScatter::initialize_local() {
-    for (auto& p : pkd->particles) p.sidm().uFlags &= ~SIDM_FLAG_SCATTERED;
+    for (auto& p : pkd->particles)
+        if (p.sidm().uFlags & SIDM_FLAG_SCATTERED) p.sidm().uFlags &= ~SIDM_FLAG_SCATTERED;
 }
 
 void sidmScatter(particleStore::ParticleReference& P, float fBall, int nSmooth, NN* nnList, SMF* smf) {
