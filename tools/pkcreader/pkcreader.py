@@ -5,6 +5,7 @@ Sahyadri's readers.py.
 
     from pkcreader import PkcSnapshot
     s = PkcSnapshot("snapshots/snap.00100")            # all <prefix>.s*.pkc files of one snapshot
+    s = PkcSnapshot("snap.100", partial=True)           # only some subsamples present (e.g. the published 1 %)
     s.redshift, s.scale, s.Lbox, s.npart, s.mpart, s.Om, s.Olam, s.hubble, s.percents
     d = s.read(subsamples=[1, 3])                       # dict: pos (n,3) Mpc/h in [0, L), vel (n,3) km/s, ids
     d = s.read(fields=("pos", "pot"))                   # pot (n,): peculiar potential in (km/s)^2, if stored
@@ -52,6 +53,12 @@ _FIELDS = [  # (offset, struct code, name)
 
 
 def parse_header(b):
+    """Parse the fixed-size header of a snapcomp (.pkc) file from the bytes ``b``.
+
+    Returns a dict with the grid and quantisation parameters, particle counts, box size, velocity and potential
+    steps (``pot_step`` 0 if the file stores no potential), the info string, the cosmology (version 3) and
+    ``q`` = ncell x sub. Raises ValueError for a file that is not snapcomp or an unsupported version.
+    """
     if bytes(b[:8]) != _HEADER_MAGIC:
         raise ValueError("not a snapcomp file")
     version, hsize = struct.unpack_from("<II", b, 8)
@@ -74,6 +81,7 @@ def parse_header(b):
 
 
 def _unzigzag(u):
+    """Zig-zag decoding: unsigned integers back to signed (0, 1, 2, 3 -> 0, -1, 1, -2)."""
     u = u.astype(np.uint64)
     return (u >> np.uint64(1)).astype(np.int64) ^ -(u & np.uint64(1)).astype(np.int64)
 
@@ -143,6 +151,7 @@ class PKCFile:
     """One .pkc file, memory-mapped; blocks are decoded on demand."""
 
     def __init__(self, path):
+        """Memory-map one .pkc file, check its trailer and read the header and block index."""
         self.path = path
         with open(path, "rb") as f:
             self._mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
@@ -167,10 +176,14 @@ class PKCFile:
         return r if pot else r[:3]
 
     def blocks(self):
+        """Yield every block of the file decoded (see :meth:`block`)."""
         for i in range(len(self.offsets)):
             yield self.block(i)
 
     def read(self, units="mpc"):
+        """All particles of the file: positions (``units`` 'mpc': Mpc/h in [0, L); 'box': [-0.5, 0.5)),
+        velocities and IDs.
+        """
         h = self.header
         parts = list(self.blocks())
         if not parts:
@@ -192,7 +205,12 @@ def read_snapshot(prefix, percents=None, units="mpc"):
 class PkcSnapshot:
     """All files of one compressed snapshot (every subsample, every writer)."""
 
-    def __init__(self, prefix, threads=None):
+    def __init__(self, prefix, threads=None, partial=False):
+        """Open every subsample file ``<prefix>.s*.pkc`` of a snapshot; ``threads`` decode blocks in parallel.
+        Raises FileNotFoundError if there is none. Unless ``partial`` is True, ValueError if the files found do
+        not hold all particles of the snapshot; use ``partial=True`` for a set that was published in part
+        (e.g. only the 1 % subsample), then ``npart`` stays the full count and ``count()`` the particles present.
+        """
         self.prefix = prefix
         paths = sorted(glob.glob(glob.escape(prefix) + ".s*.pkc"))
         if not paths:
@@ -221,10 +239,11 @@ class PkcSnapshot:
         self.cosmology.update(self.info.get("cosmology", {}))
         self.pot_step = h["pot_step"]  # (km/s)^2, max error is half of it
         got = sum(f.header["n_particles"] for f in self.files)
-        if got != self.npart:
+        if got != self.npart and not partial:
             raise ValueError(f"{prefix}: files hold {got} particles, header says {self.npart} (missing files?)")
 
     def _select(self, subsamples):
+        """The files of the requested subsample percentages (all if None); ValueError if none matches."""
         if subsamples is None or len(subsamples) == 0:
             return self.files
         out = [f for f in self.files if any(abs(f.percent - p) < 1e-9 for p in subsamples)]
@@ -233,6 +252,7 @@ class PkcSnapshot:
         return out
 
     def count(self, subsamples=None):
+        """Number of particles in the selected subsamples."""
         return int(sum(f.header["n_particles"] for f in self._select(subsamples)))
 
     def read(self, fields=("pos", "vel", "ids"), subsamples=None, units="mpc", dtype=np.float32):
@@ -256,6 +276,7 @@ class PkcSnapshot:
             out["pot"] = np.empty(start, dtype)
 
         def work(job):
+            """Decode one block (file, block index, output offset, count) into the preallocated output arrays."""
             f, i, s, n = job
             h = f.header
             X, V, ids, P = f.block(i, pot=True)
