@@ -1,0 +1,28 @@
+#!/bin/bash
+# Memory at the start of the 256^3 L200 production-box SIDM run (the pipeline test's p.par), for several binaries:
+#   qsub -v BINS="name1=/path/to/pkdgrav3 name2=/path/to/pkdgrav3" mem256.pbs
+# Each binary runs that p.par (2 ranks x 16 threads, threads free over the node, as job_sim.pbs runs them) for
+# 2 steps (z = 49 -> 46) in runs_swarm/mem256/<name>, one after the other: pkdgrav3's own "Resident (MB)" report after
+# the first gravity (that is, after the start-of-run SIDM rates pass) and /usr/bin/time's maximum resident set size
+# (the larger rank). PAR=<p.par> for another parameter file (relative output paths; it is copied, not changed).
+#PBS -N sidm_mem256
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=2:mem=24gb
+#PBS -l walltime=0:45:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+PAR=${PAR:-/user1/shadab/sahyadri_sidm/scratch_test2/sims/Sahyadri_L200N256/default256_sidm1/r2/p.par}
+OUT=$SIDM_ROOT/runs_swarm/mem256
+echo "node $(hostname); parameter file $PAR"
+for nb in ${BINS:?BINS=\"name=/path/to/pkdgrav3 ...\"}; do
+  name=${nb%%=*}; bin=${nb#*=}; D=$OUT/$name
+  rm -rf "$D"; mkdir -p "$D/compressed" "$D/checkpoints"; cd "$D" || exit 1
+  sed -e 's/^nSteps .*/nSteps          = 2/' -e 's/^dRedTo .*/dRedTo          = 46.0/' "$PAR" > p.par
+  t0=$(date +%s)
+  /usr/bin/time -v -o time.log mpirun $MPIRUN_ARGS --bind-to none -np 2 "$bin" -sz 16 p.par > run.log 2>&1
+  echo "== $name ($bin): exit $?, $(( $(date +%s) - t0 )) s"
+  grep -m1 "Particles: " run.log
+  grep -m1 "SIDM: rates of" run.log
+  echo "Resident (MB) after the first gravity, ranks 0 and 1: $(grep -A 3 -m1 'Resident (MB)' run.log | tail -2 | sed 's/\x1b\[[0-9;]*m//g' | awk '{print $2, $NF}' | tr '\n' ' ')"
+  grep -h "Maximum resident" time.log
+done
