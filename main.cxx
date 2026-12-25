@@ -225,9 +225,15 @@ int master(MDL vmdl, void* vpst) {
 #endif
 
     MSR msr(mdl, pst);
+#ifndef PKD_GIT_DESCRIBE
+    #define PKD_GIT_DESCRIBE ""
+#endif
+    // Every run, a restore too: the version and the git describe of the source (a release tag when built at one)
+    printf("%s (git %s) using Python %d.%d.%d\n", PACKAGE_STRING, PKD_GIT_DESCRIBE[0] ? PKD_GIT_DESCRIBE : "unknown", PY_MAJOR_VERSION, PY_MINOR_VERSION,
+           PY_MICRO_VERSION);
+    fflush(stdout);
     auto rc = msr.Python(argc, argv);
     if (rc < 0) {
-        printf("%s using Python %d.%d.%d\n", PACKAGE_STRING, PY_MAJOR_VERSION, PY_MINOR_VERSION, PY_MICRO_VERSION);
         if (!msr.ValidateParameters()) return 2;
 
         /* Establish safety lock. */
