@@ -1,0 +1,132 @@
+#!/bin/bash
+# SIDM through the pipeline's own job_sim.pbs on 3 nodes x 2 ranks: the layout setup_production.py gives the swarm
+# 2048^3 SIDM run (3 nodes x 2 ranks), not run with SIDM before (multi-node SIDM so far: 2 and 4 ranks).
+# 128^3 L200 realisation 81, sigma/m = 1, 11 outputs (scratch_test2's list), set up inside this job by
+# setup_production.py of the swarm SIDM clone (run-manager-sidm) with the SIDM install, in new areas
+# /user1/shadab/sahyadri_sidm/scratch_mn<job>A and ...B.
+#  A  6 ranks over the 3 nodes x 8 threads. iWallRunTime = 4 min: pkdgrav3 checkpoints and stops every ~4 min and
+#     job_sim.pbs runs again with RESTART=latest, as the manager does after a wall-time stop; SIM_KEEPCHK=2 with
+#     SIM_PRUNE_S=60 (pruning of runs without staging, run-manager 4326444, also while pkdgrav3 runs)
+#  B  the same p.par uninterrupted on 2 ranks x 8 threads of the first node
+#  then: SIDM sub-steps, events (per-run counters summed over A's segments), max P, assertions, z = 0 P(k) of A
+#  against B (CIC on 128^3, k up to k_Nyquist / 2), particle IDs, wall times, checkpoints left.
+# qsub -l select=1:host=H1:ncpus=16:mpiprocs=2:mem=16gb+1:host=H2:ncpus=16:mpiprocs=2:mem=16gb+1:host=H3:... \
+#      -l place=scatter multinode128.pbs
+#PBS -N sidm_mn128
+#PBS -q workq
+#PBS -l select=3:ncpus=16:mpiprocs=2:mem=16gb
+#PBS -l place=scatter
+#PBS -l walltime=02:30:00
+#PBS -j oe
+SB=/user1/shadab/sahyadri_sidm/sahyadri-sandbox
+P=$SB/scripts/pkdgrav3_pipeline
+PY=/user1/shadab/sahyadri_pipeline/codes/venv/bin/python      # the pipeline's venv (numpy, scipy), only run
+OUTS=/user1/shadab/sahyadri_sidm/scratch_test2/outputs_test.txt
+J=${PBS_JOBID%%.*}
+echo "nodes: $(sort -u $PBS_NODEFILE | tr '\n' ' '); sandbox $(git -C $SB log --oneline -1 | cut -c1-70)"
+echo "pkdgrav3 install: $(git -C /user1/shadab/sahyadri_sidm/pkdgrav3_io/pkdgrav3 log --oneline -1 | cut -c1-70)"
+for v in A B; do
+  ROOT=/user1/shadab/sahyadri_sidm/scratch_mn$J$v
+  extra=; [ $v = A ] && extra="--sim-nodes 3"
+  # shellcheck disable=SC2086
+  $PY $P/production/setup_production.py --site swarm --queue workq --cosmo default --N 128 --L 200 --real 81 \
+      --sidm 1 --outputs $OUTS --root $ROOT $extra > /dev/null || { echo "setup $v failed"; exit 1; }
+  D=$ROOT/sims/Sahyadri_L200N128/default128_sidm1/r81
+  sed -i 's/^SIM_NCPU=[0-9]*;  SIM_MEM=[0-9a-z]*;/SIM_NCPU=16;  SIM_MEM=16gb;/' $D/run.conf
+  if [ $v = A ]; then
+    echo 'SIM_PRUNE_S=60' >> $D/run.conf
+    sed -i 's/^iWallRunTime *= *[0-9]*/iWallRunTime    = 4/' $D/p.par
+  fi
+  echo "$v: $D: $(grep -h '^SIM_NCPU\|^SIM_NODES\|^SIM_KEEPCHK\|^SIM_PRUNE_S' $D/run.conf | cut -c1-48 | tr '\n' ' ')$(grep -h '^iWallRunTime\|^iCheckInterval\|^bDoSIDM' $D/p.par | cut -c1-22 | tr '\n' ' ')"
+  eval D$v=$D
+done
+
+# A: 3 nodes, stopped by iWallRunTime and restarted until all outputs are written
+t0=$(date +%s); seg=0; R=
+while [ $seg -lt 15 ]; do
+  seg=$((seg + 1)); ts=$(date +%s)
+  CONF=$DA/run.conf PIPE_ENV=$P/pipeline_env.sh STAGE=sim RESTART=$R bash $P/job_sim.pbs > $DA/mn.seg$seg.log 2>&1
+  rc=$?
+  cp $DA/run.$J.log $DA/run.seg$seg.log 2>/dev/null
+  echo "A segment $seg rc=$rc $(( $(date +%s) - ts )) s: $(grep -o 'pkdgrav3 exit [0-9]*; [0-9]* of [0-9]* outputs' $DA/mn.seg$seg.log | tail -1);" \
+       "$(grep -o 'restart from .*' $DA/mn.seg$seg.log | head -1 | sed 's|from .*/|from |');" \
+       "checkpoints: $(cd $DA/checkpoints && ls | grep '\.chk$' | tr '\n' ' ')"
+  grep -h "checkpoints: " $DA/mn.seg$seg.log | grep -v "^kept" | head -3
+  [ $rc = 0 ] && break
+  grep -q "continue with submit.sh restart" $DA/mn.seg$seg.log || { echo "A stopped:"; tail -25 $DA/mn.seg$seg.log; break; }
+  R=latest
+done
+echo "A: $(( $(date +%s) - t0 )) s in $seg segments"
+grep -h "^kept\|removed\|prune" $DA/mn.seg*.log | sort | uniq -c | head -5
+
+# B: one node, uninterrupted
+ts=$(date +%s)
+CONF=$DB/run.conf PIPE_ENV=$P/pipeline_env.sh STAGE=sim bash $P/job_sim.pbs > $DB/mn.log 2>&1
+rc=$?
+cp $DB/run.$J.log $DB/run.full.log 2>/dev/null
+echo "B rc=$rc $(( $(date +%s) - ts )) s: $(grep -o 'pkdgrav3 exit [0-9]*; [0-9]* of [0-9]* outputs' $DB/mn.log | tail -1);" \
+     "checkpoints: $(cd $DB/checkpoints && ls | grep '\.chk$' | tr '\n' ' ')"
+
+$PY - $SB/scripts/post-process $DA $DB <<'EOF'
+import glob, re, sys
+import numpy as np
+sys.path.insert(0, sys.argv[1])
+from pkcreader import PkcSnapshot
+A, B = sys.argv[2], sys.argv[3]
+
+def sidm(logs):
+    """SIDM sub-steps, events (each log's last per-run total, summed), max P, assertion lines."""
+    sub = ev = asrt = 0
+    mp = 0.0
+    for f in logs:
+        last = 0
+        for line in open(f, errors='replace'):
+            asrt += 'Assertion' in line
+            m = re.match(r'SIDM: active \d+ events \d+ \(total (\d+)\).* max P ([0-9.e+-]+)', line)
+            if m:
+                sub += 1
+                last = int(m.group(1))
+                mp = max(mp, float(m.group(2)))
+        ev += last
+    return sub, ev, mp, asrt
+
+la = sorted(glob.glob(A + '/run.seg*.log'), key=lambda f: int(re.search(r'seg(\d+)', f).group(1)))
+for name, logs in (('A (6 ranks, %d segments)' % len(la), la), ('B (2 ranks)', [B + '/run.full.log'])):
+    print('%s: SIDM sub-steps %d, events %d, max P %.4g, assertion lines %d' % ((name,) + sidm(logs)))
+
+def pk(d, ng=128):
+    """CIC P(k) of the last complete output and the sorted IDs."""
+    step = open(d + '/snapnames.txt').read().split()[-1]
+    s = PkcSnapshot(glob.glob(d + '/compressed')[0] + '/snap.' + step)
+    r = s.read(fields=('pos', 'ids'))
+    x = r['pos'].astype(np.float64) / s.Lbox * ng
+    i = np.floor(x).astype(np.int64)
+    f = x - i
+    rho = np.zeros(ng ** 3)
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = ((f[:, 0] if dx else 1 - f[:, 0]) * (f[:, 1] if dy else 1 - f[:, 1])
+                     * (f[:, 2] if dz else 1 - f[:, 2]))
+                ix = (((i[:, 0] + dx) % ng) * ng + (i[:, 1] + dy) % ng) * ng + (i[:, 2] + dz) % ng
+                rho += np.bincount(ix, weights=w, minlength=ng ** 3)
+    dk = np.fft.rfftn(rho.reshape(ng, ng, ng) / rho.mean() - 1)
+    kf = 2 * np.pi / s.Lbox
+    q = np.fft.fftfreq(ng, 1.0 / ng)
+    kk = kf * np.sqrt(q[:, None, None] ** 2 + q[None, :, None] ** 2 + np.fft.rfftfreq(ng, 1.0 / ng)[None, None, :] ** 2)
+    edges = np.linspace(kf, np.pi * ng / s.Lbox / 2, 13)
+    b = np.digitize(kk.ravel(), edges)
+    p = np.abs(dk.ravel()) ** 2
+    P = np.array([p[b == j].mean() for j in range(1, len(edges))])
+    return step, s.redshift, 0.5 * (edges[1:] + edges[:-1]), P, np.sort(r['ids'])
+
+sa, za, k, PA, ia = pk(A)
+sb, zb, _, PB, ib = pk(B)
+print('last outputs: A step %s z %.4f, B step %s z %.4f; particles %d / %d, same IDs: %s'
+      % (sa, za, sb, zb, ia.size, ib.size, np.array_equal(ia, ib)))
+for kk_, a_, b_ in zip(k, PA, PB):
+    print('  k %.3f h/Mpc  P_A/P_B - 1 = %+.2e' % (kk_, a_ / b_ - 1))
+print('max |P_A/P_B - 1| for k <= %.2f h/Mpc: %.2e' % (k[-1], np.max(np.abs(PA / PB - 1))))
+EOF
+grep -h "Elapsed\|Maximum resident" $DA/mn.seg1.log $DB/mn.log
+du -sh $DA $DB
