@@ -1126,6 +1126,10 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   128^3 (2 x 8): z = 0 snapshot bitwise identical to the install's (test5_install49), SIDM lines 3912 / 3912, none
   differing; max RSS 1,865,820 against 1,876,744 kB; wall 1209 s (1230), SIDM passes 81.2 s (82.4). Mac Test 1 64^3
   x 60 steps: 1 thread (lists freed every step) and 4 threads (kept) bitwise identical, 15863 events.
+- SIDM install /user1/shadab/sahyadri_sidm/pkdgrav3_io rebuilt at 650f8bd6 (install_sidm.sh swarm, 15:07).
+  verify_bitwise 1803273 (compute-1-2, the install's binary and its own scripts): the same results as 1803270
+  (Test 1 PASS and bitwise, 16422 events; Test 5 z = 0 snapshot bitwise identical to test5_install49, 3912 / 3912
+  SIDM lines); max RSS 1,866,228 kB; wall 1245 s.
 - Checkpoints: CDM 36.0, SIDM 72.0 B per particle (21 each; old SIDM 96.0).
 - Outputs against 1802863: SIDM differs everywhere, as expected (a8900597 and 48d831a5 change results). CDM differs
   too: all 198 .pkc files (the 4096-B header's text has code_git, time and host, and the particle data differ as
