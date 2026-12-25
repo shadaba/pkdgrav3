@@ -4,9 +4,11 @@
 # as 1 rank x 6 threads (C's layout), 2 ranks x 8 (B's) and 6 ranks x 8 (A's). A pkdgrav3 domain is a worker thread:
 # -sz less MDL's MPI thread (-sz > 3), so 5, 14 and 42 domains as in C, B and A. Each restore in its own directory
 # under /user1/shadab/sahyadri_sidm/scratch_rs<job>, the checkpoint linked; their outputs and checkpoints go there.
-# The restores start from C's state, so their SIDM events should follow C's step by step: a restore or a domain count
-# that loses events shows from the first steps on (A, 42 domains and restarted 3 times, ended 1.9% below C; B 0.7%).
-# Then compare_restore.py: events per step against C's, and the z = 0 positions particle by particle.
+# A restore within an output interval draws anew (its steps are cut from the restored time, so dTime, which keys the
+# draws, differs in the last bits): the restores differ from C from their first step, and are compared with C as
+# counts. They share the restored state and draws, so against each other step by step: a domain count that changes
+# the results shows against d5 from the first steps on (A, 42 domains and restarted 3 times, ended 1.9% below C;
+# B, 14 domains, 0.7%). compare_restore.py: events and evaluated particles per step, z = 0 positions per particle.
 # qsub -l select=1:host=H:ncpus=6:mem=16gb -v RUN=<spread128 job>[,S0=<step>] restore128.pbs   (6 cores, beside 2
 # production runs of 128 and a 48-core job within the 310-core user limit: the 14- and 42-domain restores
 # oversubscribe them, MDL's waits yield)
