@@ -4,17 +4,17 @@
 # as 1 rank x 6 threads (C's layout), 2 ranks x 8 (B's) and 6 ranks x 8 (A's). A pkdgrav3 domain is a worker thread:
 # -sz less MDL's MPI thread (-sz > 3), so 5, 14 and 42 domains as in C, B and A. Each restore in its own directory
 # under /user1/shadab/sahyadri_sidm/scratch_rs<job>, the checkpoint linked; their outputs and checkpoints go there.
-# A restore within an output interval draws anew (its steps are cut from the restored time, so dTime, which keys the
-# draws, differs in the last bits): the restores differ from C from their first step, and are compared with C as
-# counts. They share the restored state and draws, so against each other step by step: a domain count that changes
+# A restore draws anew: pkdgrav3 cuts the remaining steps of the interval from the restored time (simulate.cxx,
+# getDeltaSteps), so dTime, whose bits key the SIDM draws, can differ in the last bits from the uninterrupted run's
+# (measured: the restores differ from C from their first step), and they are compared with C as counts. They share the restored state and draws, so against each other step by step: a domain count that changes
 # the results shows against d5 from the first steps on (A, 42 domains and restarted 3 times, ended 1.9% below C;
 # B, 14 domains, 0.7%). compare_restore.py: events and evaluated particles per step, z = 0 positions per particle.
-# qsub -l select=1:host=H:ncpus=6:mem=16gb -v RUN=<spread128 job>[,S0=<step>] restore128.pbs   (6 cores, beside 2
-# production runs of 128 and a 48-core job within the 310-core user limit: the 14- and 42-domain restores
-# oversubscribe them, MDL's waits yield)
+# qsub -l select=1:host=H:ncpus=48:mem=16gb -v RUN=<spread128 job>[,S0=<step>] restore128.pbs   (a layout with more
+# threads than the job's cores is skipped: swarm's PBS does not hold a job to its cores, and job 1803293 with
+# ncpus=6 ran its 2 x 8 and 6 x 8 restores on other cores of the node: CPU time 1:21:44 in 6:15 wall)
 #PBS -N sidm_rs128
 #PBS -q workq
-#PBS -l select=1:ncpus=6:mem=16gb
+#PBS -l select=1:ncpus=48:mem=16gb
 #PBS -l walltime=02:00:00
 #PBS -j oe
 source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
@@ -35,13 +35,14 @@ grep -q "^PKD_IO_ROOT=$I\b" "$DC/run.conf" || { echo "C did not run $I"; exit 1;
 echo "node $(hostname); $PKD ($(git -C $I/pkdgrav3 log --oneline -1 | cut -c1-60)); restores of $DC/checkpoints/$CHK"
 for c in "d5 1 6" "d14 2 8" "d42 6 8"; do
   set -- $c
+  [ $(( $2 * $3 )) -le "${PBS_NCPUS:-0}" ] || { echo "$1 ($2 ranks x -sz $3): skipped, needs $(( $2 * $3 )) cores (job: ${PBS_NCPUS:-?})"; continue; }
   D=$W/$1
   mkdir -p "$D/checkpoints" "$D/compressed" && cd "$D" || exit 1
   ln -s "$DC/checkpoints/$CHK"* checkpoints/
   printf 'import PKDGRAV\nPKDGRAV.restore("%s")\n' "$D/checkpoints/$CHK" > restart.par
   ts=$(date +%s)
+  # :OVERSUBSCRIBE: Open MPI counts PBS's slots (1 per chunk without mpiprocs), not cores
   # shellcheck disable=SC2086
-  # :OVERSUBSCRIBE: Open MPI takes its slots from PBS, 1 per chunk without mpiprocs
   /usr/bin/time -v mpirun $MPIRUN_ARGS --bind-to none --map-by :OVERSUBSCRIBE -np "$2" "$PKD" -sz "$3" restart.par \
       > run.log 2> time.log
   rc=$?
