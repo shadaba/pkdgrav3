@@ -1157,6 +1157,82 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   measured. run-manager-sidm 01166ad: SIDM_BPP 72 -> 56, SIDM_CHK_BPP 60 -> 36 (setup_production.py now plans 3
   nodes at 2048^3, was 4).
 
+### 2026-12-25 (evening): swarm set-up for SIDM 2048^3 finalised; run-manager merged into run-manager-sidm
+- User: SIDM 2048^3 on swarm (accepting waits for 3 free nodes) rather than two pawna nodes; finalise the run-manager
+  changes; is merging into run-manager and deploying it in the one production manager on pawna safe (no second
+  manager instance wanted)? No 512^3 scaling test.
+- Pawna, read-only (logs of r13-r15, CDM 2048^3 on one node, 192 cores): r15 rung-0 gravity 3101 Gflop/s (605 calls),
+  r13 at step 1328 of 2126 after 160 h: one pawna node ~1.7x two swarm nodes; a full CDM run ~9.7 days. Not pursued:
+  the pipeline runs pawna simulations on one node only (staging, setup), pawna has 4 nodes (all busy).
+- Production state, read-only: manager on pawna = `manager.py serve` (screen sahyadri_mgr) from
+  /user/shadab/sahyadri_prod/sahyadri-sandbox; it and the swarm install /user1/shadab/sahyadri_pipeline/... are on
+  run-manager 4326444, clean. Plan: swarm r81-r90 (CDM 2048^3, post_site=pride, priority 5), swarajit-swarm r70-r80.
+  On swarm now: shadab r81, r82 (2 x 64 cores each), swarajit r70 (r71 queued). pkdfix_sw (1803276, run-manager
+  session) waits: "Server per-user limit reached on resource ncpus" (256 + 64 > 310). Server limits (qmgr):
+  max_run_res.ncpus 310, max_queued_res.ncpus 384 per user; the scheduler config is not readable.
+- sahyadri-sandbox run-manager-sidm (pushed): 7d1e74c merges run-manager 4326444 (6 commits: checkpoint pruning
+  without staging, manager CLI, runbook, partial_pkc, lost_* dirs, vahc wall retry), no conflicts, docs/api up to
+  date. cec3eba: setup_production.sidm_cores, an SIDM simulation over several nodes where a user may run only
+  SITE_MAX_CPUS cores takes as many cores per node as leave room for one CDM simulation of the same size: swarm
+  2048^3 3 x 60 (180 + 128 = 308 of 310; with 3 x 64 it would wait until no CDM simulation of the account runs);
+  post_site_conf.py rewrites DPROF_NCPU/MEM/WALL for the post site (pride: 20 cores; swarm's 32 cannot run on a
+  pride node; all stages but sim and archive run there). Docs: guide section 20 (SIDM runs), runbook row.
+- CDM unchanged (Mac, against origin/run-manager 4326444 in a worktree, Python of the sahyadri_mocks venv):
+  setup_production.py for 11 CDM configurations (pawna 2048/512 L200/1000, swarm 2048 r81/r6/r7 --no-int-pos, swarm
+  128 nodes=2 rs_nodes=2, pegasus 2048 nodes=4, 1600 and 128 with GPUs, leap 2048): p.par, submit.sh, Rockstar and
+  cosmology files identical; run.conf only + DM_MODEL=cdm and the DPROF=0 block, postprocess.sh only + dprof.
+  manager.py read_plan + plan_setup (ssh and subprocess stubbed) for the 107 entries of the production plan (copy
+  of ~/.sahyadri_mgr/planned_runs.txt): same names, stems and set-up commands. post_site_conf.post_text of a CDM
+  run.conf: identical apart from the comment listing the stages.
+- SIDM 2048^3 L200 r81 on swarm, set up dry on the Mac: 3 nodes x 60 cores, 480 GB, place scatter:excl, 72 h,
+  iWallRunTime 4230 min, SIM_CHK_BPP 72, SIM_KEEPCHK 2, iCheckInterval 100, DPROF=1 (pride: 20 cores, 160 GB, 72 h),
+  PKD_IO_ROOT the SIDM install, p.par with the SIDM lines (P <= 0.1, kappa 0.04, cap 16, 32 neighbours, seed 964025).
+- 3-node test (swarm/multinode128.pbs, 1803278; compute-1-2, -10, -5, 16 cores each; 128^3 L200 r81 sigma/m 1,
+  11 outputs): run A, 6 ranks x 8 threads over the 3 nodes through job_sim.pbs, segment 1: 4:09.8 wall, stopped by
+  iWallRunTime with exit 0 at step 490 (2 of 11 outputs), checkpoints pruned while running (removed 300, kept 400
+  490), max RSS 1.52 GB on the first node, PSS 2.86 GB for its 13 processes. The script then read job_sim.pbs's
+  messages from stdout, but pipeline_env.sh redirects them to <run>/logs/: it went on to run B (the same p.par on 2
+  ranks of one node) after one segment. Fixed (7c500523, RESUME=<job>). B (1803278, compute-1-2, 2 ranks x 8
+  threads, uninterrupted): exit 0 in 1883 s, 11 outputs, checkpoints 2000 and 2100 left.
+- Resume of A (1803283, 21:55, compute-1-2, -10, -5; 1803282 had asked for compute-1-8, which is in queue test
+  ("Can Never Run"): deleted): segments 2-4 of 281, 277 and 126 s, restored from 490, 1108 and 1776, the last with
+  all 11 outputs and exit 0 (A: 948 s on 48 cores in all, B 1883 s on 16). Two checkpoints left after every segment
+  (400 490, 1100 1108, 1700 1776, 2000 2100, listed by the script). No assertion lines; the same 2,097,152 IDs;
+  z = 0 CIC P(k) A/B - 1 from -1.17e-3 to +1.3e-5 for k <= 0.96 h/Mpc (|.| <= 3.7e-4 up to k = 0.48).
+  SIDM: sub-steps 2148 / 2145 (not the restores: 9 steps, none at a restore, have a rung-1 sub-step in one
+  run only), max P 0.0265 / 0.0235. The per-run event total is restored
+  with the checkpoint (the first line after a restore shows it as that sub-step's events: 1607, 14486, 43712), so
+  the job's sum over segments (118,888) counted them again (multinode128.pbs fixed: A's total is its last
+  segment's). Events A 59,170, B 59,889: -1.20% (sd of the difference of two independent Poisson counts 0.58%;
+  the 2-node test of 2026-12-23 had -0.16%). Cumulative counts (compare_runs.py, every 100 steps): within 1 event
+  up to step 400, -5 at 490 before the first restore, then wandering: -1.04% (500), -2.11% (900), -0.19% (1300),
+  -1.43% (1800), -1.10% (2100). No step at the restores (-1.09% at 1108, -0.37% at 1150); A gained on B between
+  1108 and 1300. A layout effect or the restarts? spread128.pbs 1803291 (C: the same run as 1 rank x 6 threads,
+  uninterrupted, compute-1-2, 22:13): exit 0 in 4297 s, 11 outputs, max RSS 1.31 GB; 2166 sub-steps,
+  60,323 events, max P 0.0260, no assertion lines, the same IDs; z = 0 P(k) C/B - 1 within 8.9e-5 up to k = 0.48
+  and 6.8e-4 up to 0.96. Events C/B - 1 = +0.72%, A/C - 1 = -1.91% (sd as above 0.58% / 0.57%). C/B - 1 every 100
+  steps: 0 up to 400, -0.37% (500), -1.00% (800), +0.82% (1000), +1.35% (1700), +0.65% (2100): C strays from B as
+  far as A does, upwards. Events per 100 steps (500-2100, 16 intervals) differ by 2.35% rms (C, B), 2.30% (A, B)
+  and 3.23% (A, C), against 2.8% for two independent Poisson counts: the runs are decorrelated after step 500; A is
+  below B and below C in 12 of the 16 intervals. The three totals' sd 0.97% (Poisson 0.41%). A pkdgrav3 domain is a
+  worker thread (-sz less the MPI thread): C 5, B 14, A 42 domains, and the totals fall in that order (60,323,
+  59,889, 59,170). Restores: segment 1 ran step 490's SIDM pass and then wrote the checkpoint (total 1602);
+  segment 2's first pass is step 491's (total 1607); the same at 1108 and 1776: no pass skipped or repeated.
+  Events in the 10 steps after each restore, A against B and C: 22 / 36 / 32 (491-500), 371 / 356 / 375, 465 / 470 /
+  449; after 100 steps 564 / 561 / 567, 3946 / 3886 / 3851, 4483 / 4652 / 4532. No loss at the restores, but 3 runs
+  cannot tell a ~1% effect of the domain count from the spread. restore128.pbs (C's step-2000 checkpoint, z = 0.06,
+  restored on 5, 14 and 42 domains, compared step by step with C): RESTORE_RESULT
+- User: the SIDM install should be a production build next to sahyadri_pipeline/pkdgrav3_io, its build written
+  down (a deploy of this branch). install_sidm.sh (run-manager-sidm 1433ac7, 4e7ba8d): target directory, pinned
+  commit (PKD_COMMIT, detached), one retry of a failed build (the failed logs kept), refuses the production
+  pkdgrav3_io, a clone that is not the fork, and a directory a run in the production scratch names (FORCE=1);
+  guide section 20.1. Test on the swarm login node: 650f8bd6 from scratch into the work area
+  (sahyadri_sidm/pkdgrav3_sidm_t), 4:02 wall with the clone; the first try failed (logs overwritten, so no cause:
+  hence the kept logs), the retry passed. Binary against the install's (same commit, env, flags): size -A equal
+  but .rodata 379040 against 378656 B, the 4 characters longer source path compiled in (86 copies found by grep).
+  The three refusals tested on throwaway directories (exit 1, nothing written). Production build not made: needs
+  approval (proposed /user1/shadab/sahyadri_pipeline/pkdgrav3_sidm, then verify_bitwise.pbs, then pkd_sidm).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
