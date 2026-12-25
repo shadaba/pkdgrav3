@@ -8,7 +8,8 @@
 #     job_sim.pbs runs again with RESTART=latest, as the manager does after a wall-time stop; SIM_KEEPCHK=2 with
 #     SIM_PRUNE_S=60 (pruning of runs without staging, run-manager 4326444, also while pkdgrav3 runs)
 #  B  the same p.par uninterrupted on 2 ranks x 8 threads of the first node
-#  then: SIDM sub-steps, events (per-run counters summed over A's segments), max P, assertions, z = 0 P(k) of A
+#  then: SIDM sub-steps, events (the total is restored with a checkpoint: A's is its last segment's), max P,
+#  assertions, z = 0 P(k) of A
 #  against B (CIC on 128^3, k up to k_Nyquist / 2), particle IDs, wall times, checkpoints left.
 # qsub -l select=1:host=H1:ncpus=16:mpiprocs=2:mem=16gb+1:host=H2:ncpus=16:mpiprocs=2:mem=16gb+1:host=H3:... \
 #      -l place=scatter [-v RESUME=<job>] multinode128.pbs
@@ -85,7 +86,7 @@ from pkcreader import PkcSnapshot
 A, B = sys.argv[2], sys.argv[3]
 
 def sidm(logs):
-    """SIDM sub-steps, events (each log's last per-run total, summed), max P, assertion lines."""
+    """SIDM sub-steps, events (the last log's total: restored with a checkpoint), max P, assertion lines."""
     sub = ev = asrt = 0
     mp = 0.0
     for f in logs:
@@ -97,7 +98,7 @@ def sidm(logs):
                 sub += 1
                 last = int(m.group(1))
                 mp = max(mp, float(m.group(2)))
-        ev += last
+        ev = last
     return sub, ev, mp, asrt
 
 la = sorted(glob.glob(A + '/run.seg*.log'), key=lambda f: int(re.search(r'seg(\d+)', f).group(1)))
