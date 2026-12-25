@@ -394,6 +394,7 @@ uint64_t MSR::getMemoryModel() {
     if (parameters.get_bMemPotential() || parameters.get_bDoPotOutput()) mMemoryModel |= PKD_MODEL_POTENTIAL;
     if (parameters.get_bFindHopGroups()) mMemoryModel |= PKD_MODEL_GROUPS | PKD_MODEL_DENSITY | PKD_MODEL_BALL;
     if (parameters.get_bMemGroups()) mMemoryModel |= PKD_MODEL_GROUPS;
+    if (parameters.get_bHaloOTF()) mMemoryModel |= PKD_MODEL_GROUPS | PKD_MODEL_VELOCITY | PKD_MODEL_POTENTIAL | PKD_MODEL_HALOKEY;
     if (parameters.get_bMemMass()) mMemoryModel |= PKD_MODEL_MASS;
     if (parameters.get_bMemSoft()) mMemoryModel |= PKD_MODEL_SOFTENING;
     if (parameters.get_bMemVelSmooth()) mMemoryModel |= PKD_MODEL_VELSMOOTH;
@@ -463,7 +464,7 @@ std::tuple<int, int, int> MSR::InitializePStore(uint64_t* nSpecies, uint64_t mMe
 
     // Calculate the Ephemeris memory requirements
     EphemeralMemory e(nEphemeral);
-    if (parameters.get_bFindGroups()) e |= EphemeralMemory(4);
+    if (parameters.get_bFindGroups() || parameters.get_bHaloOTF()) e |= EphemeralMemory(4);
     if (parameters.get_bFindHopGroups()) e |= EphemeralMemory(8);
     if (parameters.get_iPkInterval()) e |= EphemeralMemory(4);
     if (parameters.get_bGravStep()) e |= EphemeralMemory(8);
@@ -3045,6 +3046,7 @@ int MSR::NewTopStepKDK(double& dTime,                                           
     ** analysis at this poing while everything is properly synchronized. This includes
     ** writing the healpix and lightcone particles, as well as measuring P(k) for example.
     */
+    int iHaloSnap = -1; // pkdgrav-coarse: index of this output in nSteps when halos are found at it (coarse/halo_otf)
     if (uRung == 0) {
         runAnalysis(iStep, dTime); // Run any registered Python analysis tasks
 
@@ -3070,6 +3072,8 @@ int MSR::NewTopStepKDK(double& dTime,                                           
         }
 
         if (parameters.get_bFindGroups()) NewFof(parameters.get_dTau(), parameters.get_nMinMembers());
+        if (parameters.get_bHaloOTF() && *pbDoOutput) iHaloSnap = HaloOTFSnap(iStep);
+        if (iHaloSnap >= 0) HaloOTFFof();
     }
 
     // We need to make sure we descend all the way to the bucket with the
@@ -3199,6 +3203,7 @@ int MSR::NewTopStepKDK(double& dTime,                                           
         GroupStats();
         WriteGroupStats(BuildNameWithI(iStep, ".fofstats"));
     }
+    if (iHaloSnap >= 0) HaloOTF(iHaloSnap, dTime); // forces and velocities are in sync with the positions here
 
     if (uRung && uRung < *puRungMax)
         bDualTree = NewTopStepKDK(dTime, dDelta, dTheta, nSteps, bDualTree, uRung + 1, pdStep, puRungMax, pbDoCheckpoint, pbDoOutput, pbNeedKickOpen);

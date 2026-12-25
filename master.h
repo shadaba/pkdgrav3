@@ -192,6 +192,9 @@ class MSR {
     uint64_t ReSmoothNode(double dTime, double dDelta, int iSmoothType, int bSymmetric);
 #endif
     void NewFof(double dTau, int nMinMembers);
+    int HaloOTFSnap(int iStep); // pkdgrav-coarse (coarse/msr_halo_otf.cxx)
+    void HaloOTFFof();
+    void HaloOTF(int iSnap, double dTime);
     void Hop(double dTime, double dDelta);
     void GroupStats();
     void WriteGroupStats(const std::string_view& fname, int nParallel);

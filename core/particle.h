@@ -151,6 +151,7 @@ enum PKD_FIELD {
     oParticleID,
     oGlobalGid, /* global group id, uint64 */
     oNewRung,
+    oHaloKey, /* pkdgrav-coarse: key of the last halo the particle was in, uint32 (coarse/halo_otf) */
 
     oDecorator,
     MAX_FIELD
@@ -252,6 +253,8 @@ class particleStore : public dataStore<PARTICLE, PKD_FIELD>, protected Integeriz
     const auto& ball(const PARTICLE* p) const { return get<float>(p, PKD_FIELD::oBall); }
     auto& global_gid(PARTICLE* p) const { return get<int64_t>(p, PKD_FIELD::oGlobalGid); }
     const auto& global_gid(const PARTICLE* p) const { return get<int64_t>(p, PKD_FIELD::oGlobalGid); }
+    auto& halo_key(PARTICLE* p) const { return get<uint32_t>(p, PKD_FIELD::oHaloKey); }
+    const auto& halo_key(const PARTICLE* p) const { return get<uint32_t>(p, PKD_FIELD::oHaloKey); }
     auto& ParticleID(PARTICLE* p) const { return get<uint64_t>(p, PKD_FIELD::oParticleID); }
     const auto& ParticleID(const PARTICLE* p) const { return get<uint64_t>(p, PKD_FIELD::oParticleID); }
     auto& RungDest(PARTICLE* p) const { return get<uint16_t[8]>(p, PKD_FIELD::oRungDest); }
@@ -458,6 +461,7 @@ class particleStore : public dataStore<PARTICLE, PKD_FIELD>, protected Integeriz
         auto& density() const { return store().density(p); }
         auto& ball() const { return store().ball(p); }
         auto& global_gid() const { return store().global_gid(p); }
+        auto& halo_key() const { return store().halo_key(p); }
         auto& ParticleID() const { return store().ParticleID(p); }
         auto& RungDest() const { return store().RungDest(p); }
         auto& VelSmooth() const { return store().VelSmooth(p); }

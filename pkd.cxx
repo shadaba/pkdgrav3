@@ -370,6 +370,7 @@ pkdContext::pkdContext(mdl::mdlClass* mdl, int nStore, int nDecoratorStore, int 
     if (mMemoryModel & PKD_MODEL_POTENTIAL) {
         particles.add<float>(PKD_FIELD::oPotential, "phi");
     }
+    if (mMemoryModel & PKD_MODEL_HALOKEY) particles.add<uint32_t>(PKD_FIELD::oHaloKey, "halokey");
     particles.commit();
 
     /*

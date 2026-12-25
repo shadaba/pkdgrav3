@@ -253,6 +253,79 @@ flag="hr"
 default=[0.749,0.454,1.0]
 help="lightcone direction vector"
 
+["Analysis"."On-the-fly Halos"]
+docs='''
+pkdgrav-coarse: halo catalogues at every output, in the tables of the in-run finder of FastPM (fastpm_pkd src/halo_otf.c,
+the ysl15 settings): out_<snap>.fofso (FOF groups split into hosts, with spherical-overdensity properties about the
+shrinking-sphere centre and the main progenitor) and out_<snap>.links (merger links). snap is the index of the
+output in nSteps. Needs one process (threads only).
+'''
+
+["Analysis"."On-the-fly Halos".bHaloOTF]
+flag="hotf"
+default=false
+help="find halos and merger links at every output (coarse/halo_otf)"
+
+["Analysis"."On-the-fly Halos".achHaloOTFPath]
+flag="hotfpath"
+default="halos"
+help="directory of the halo tables"
+
+["Analysis"."On-the-fly Halos".dHaloOTFLL]
+flag="hotfll"
+default=0.2
+help="FOF linking length in mean particle separations"
+
+["Analysis"."On-the-fly Halos".nHaloOTFMin]
+flag="hotfnmin"
+default=20
+help="minimum FOF group size (and size of a split host)"
+
+["Analysis"."On-the-fly Halos".dHaloOTFSplitLL]
+flag="hotfsll"
+default=0.1
+help="> 0: split FOF groups into hosts at the cores of a FOF at this linking length (0: off)"
+
+["Analysis"."On-the-fly Halos".dHaloOTFSplitRfac]
+flag="hotfsrfac"
+default=1.0
+help="split: a core is a host when outside this times the estimated Rvir of every larger kept core"
+
+["Analysis"."On-the-fly Halos".dHaloOTFSplitRout]
+flag="hotfsrout"
+default=1.5
+help="split: a group particle joins the nearest split host within this times its estimated Rvir"
+
+["Analysis"."On-the-fly Halos".bHaloOTFSplitRsym]
+flag="hotfsrsym"
+default=true
+help="split: the main core is measured in the radius of its own core particles for the outskirts"
+
+["Analysis"."On-the-fly Halos".dHaloOTFSplitSO]
+flag="hotfsso"
+default=1.0
+help="split: > 0, test cores against this times the SO radius of the main core (0: the group-based radius)"
+
+["Analysis"."On-the-fly Halos".dHaloOTFSplitLL2]
+flag="hotfsll2"
+default=0.07
+help="split: > 0, cut cores holding two finer FOF cores at this linking length into fragments (0: off)"
+
+["Analysis"."On-the-fly Halos".nHaloOTFSplitMin2]
+flag="hotfsnmin2"
+default=0
+help="split: minimum size of the finer cores (0: nHaloOTFMin)"
+
+["Analysis"."On-the-fly Halos".bHaloOTFSOExcl]
+flag="hotfsoexcl"
+default=true
+help="SO properties count no particle of another halo of this output"
+
+["Analysis"."On-the-fly Halos".nHaloOTFLinkGap]
+flag="hotfngap"
+default=3
+help="merger links reach back over up to this many outputs (1..3)"
+
 ["Analysis"."Group Finding"]
 docs='''
 Several group finding schemes are available.
