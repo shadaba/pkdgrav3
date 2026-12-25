@@ -1,0 +1,41 @@
+#!/bin/bash
+# The spread of SIDM results between layouts of one run, uninterrupted: multinode128.pbs's B (128^3 L200 r81,
+# sigma/m = 1, 11 outputs; 2 ranks x 8 threads on one node) once more as C, 1 rank x 6 threads on one node, set up
+# by setup_production.py of the swarm SIDM clone in a new area /user1/shadab/sahyadri_sidm/scratch_sp<job>. Then
+# compare_runs.py: B (reference), A (6 ranks x 8 threads over 3 nodes, restarted 3 times) and C.
+# A's -1.2% fewer events than B (multinode128 1803278 + 1803283) is a layout effect if C differs from B as much.
+# qsub -l select=1:host=H:ncpus=6:mem=16gb -v REF=<multinode128 job> spread128.pbs   (6 cores: beside 2 production
+# runs of 128 and a 48-core job within the 310-core user limit)
+#PBS -N sidm_sp128
+#PBS -q workq
+#PBS -l select=1:ncpus=6:mem=16gb
+#PBS -l walltime=03:00:00
+#PBS -j oe
+SB=/user1/shadab/sahyadri_sidm/sahyadri-sandbox
+P=$SB/scripts/pkdgrav3_pipeline
+PY=/user1/shadab/sahyadri_pipeline/codes/venv/bin/python      # the pipeline's venv (numpy, scipy), only run
+OUTS=/user1/shadab/sahyadri_sidm/scratch_test2/outputs_test.txt
+T=$(dirname "$(readlink -f "$0")")
+[ -f "$T/compare_runs.py" ] || T=/user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm   # PBS runs a copy
+J=${PBS_JOBID%%.*}
+: "${REF:?REF=<multinode128 job>}"
+RUN=sims/Sahyadri_L200N128/default128_sidm1/r81
+DA=/user1/shadab/sahyadri_sidm/scratch_mn${REF}A/$RUN
+DB=/user1/shadab/sahyadri_sidm/scratch_mn${REF}B/$RUN
+D=/user1/shadab/sahyadri_sidm/scratch_sp$J/$RUN
+echo "node $(hostname); sandbox $(git -C $SB log --oneline -1 | cut -c1-60)"
+$PY $P/production/setup_production.py --site swarm --queue workq --cosmo default --N 128 --L 200 --real 81 \
+    --sidm 1 --outputs $OUTS --root /user1/shadab/sahyadri_sidm/scratch_sp$J > /dev/null || { echo "setup failed"; exit 1; }
+sed -i 's/^SIM_NCPU=[0-9]*;  SIM_MEM=[0-9a-z]*;/SIM_NCPU=6;  SIM_MEM=16gb;/; s/SIM_MPIPROCS=[0-9]*/SIM_MPIPROCS=1/' $D/run.conf
+echo "C: $(grep -h '^SIM_NCPU\|^SIM_NODES' $D/run.conf | cut -c1-60 | tr '\n' ' ')"
+echo "p.par of C against B (paths aside): $(diff <(grep -v sahyadri_sidm $D/p.par) <(grep -v sahyadri_sidm $DB/p.par) | grep -c '^[<>]') lines differ"
+ts=$(date +%s)
+CONF=$D/run.conf PIPE_ENV=$P/pipeline_env.sh STAGE=sim bash $P/job_sim.pbs > /dev/null 2>&1
+rc=$?
+cp $D/run.$J.log $D/run.full.log 2>/dev/null
+cp "$(ls -t $D/logs/sim.*.$J.log | head -1)" $D/sp.log
+echo "C rc=$rc $(( $(date +%s) - ts )) s: $(grep -o 'pkdgrav3 exit [0-9]*; [0-9]* of [0-9]* outputs' $D/sp.log | tail -1)"
+grep -h "pkdgrav3: \|Elapsed\|Maximum resident" $D/sp.log | cut -c1-160
+LA=$(for s in $(seq 1 "$(ls $DA/run.seg*.log | wc -l)"); do printf ',%s' $DA/run.seg$s.log; done)
+$PY $T/compare_runs.py $SB/scripts/post-process B=$DB A=$DA$LA C=$D
+du -sh $D
