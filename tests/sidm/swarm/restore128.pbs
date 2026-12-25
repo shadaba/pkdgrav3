@@ -41,9 +41,11 @@ for c in "d5 1 6" "d14 2 8" "d42 6 8"; do
   printf 'import PKDGRAV\nPKDGRAV.restore("%s")\n' "$D/checkpoints/$CHK" > restart.par
   ts=$(date +%s)
   # shellcheck disable=SC2086
-  /usr/bin/time -v mpirun $MPIRUN_ARGS --bind-to none -np "$2" "$PKD" -sz "$3" restart.par > run.log 2> time.log
+  # :OVERSUBSCRIBE: Open MPI takes its slots from PBS, 1 per chunk without mpiprocs
+  /usr/bin/time -v mpirun $MPIRUN_ARGS --bind-to none --map-by :OVERSUBSCRIBE -np "$2" "$PKD" -sz "$3" restart.par \
+      > run.log 2> time.log
   rc=$?
-  echo "$1 ($2 ranks x -sz $3): rc=$rc $(( $(date +%s) - ts )) s; $(grep -m1 -o ' of *[0-9]* std-dev' run.log | tr -s ' ' | cut -d' ' -f3) domains; $(grep -c '^SIDM: active' run.log) SIDM lines; $(grep -o 'Maximum resident.*' time.log)"
+  echo "$1 ($2 ranks x -sz $3): rc=$rc $(( $(date +%s) - ts )) s; $(grep -m1 -o ' of *[0-9]* std-dev' run.log | tr -s ' ' | cut -d' ' -f3) domains; $(grep -c '^SIDM: active' run.log) SIDM lines; $(grep -a -o 'Maximum resident.*' time.log)"
   ls compressed/snap.02124.* > /dev/null 2>&1 && echo 02124 > snapnames.txt
 done
 unset PYTHONHOME

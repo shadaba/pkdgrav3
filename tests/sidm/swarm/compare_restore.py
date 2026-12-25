@@ -112,9 +112,13 @@ for spec in sys.argv[3:]:
     name, rest = spec.split('=', 1)
     parts = rest.split(',')
     runs.append((name, parts[0], parts[1] if len(parts) > 1 else parts[0] + '/run.log'))
+data = {n: totals(log) for n, _, log in runs}
+for n, _, log in runs:
+    if not data[n][0]:
+        print('%s: no SIDM lines in %s, left out' % (n, log))
+runs = [r for r in runs if data[r[0]][0]]
 names = [n for n, _, _ in runs]
 pairs = [(n, names[0]) for n in names[1:]] + [(n, names[1]) for n in names[2:]]
-data = {n: totals(log) for n, _, log in runs}
 base = data[names[0]][0][s0]
 end = min(max(data[n][0]) for n in names)
 print('events in steps %d .. S (totals less %s\'s %d after step %d):' % (s0 + 1, names[0], base, s0))
