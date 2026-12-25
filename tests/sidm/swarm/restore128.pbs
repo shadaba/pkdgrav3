@@ -1,0 +1,49 @@
+#!/bin/bash
+# One checkpoint restored on 5, 14 and 42 domains: spread128.pbs's run C (128^3 L200 r81, sigma/m = 1, 1 rank x 6
+# threads, uninterrupted; RUN=<its job>) from its step-S0 checkpoint (default 2000, z = 0.06) to its end (step 2124)
+# as 1 rank x 6 threads (C's layout), 2 ranks x 8 (B's) and 6 ranks x 8 (A's). A pkdgrav3 domain is a worker thread:
+# -sz less MDL's MPI thread (-sz > 3), so 5, 14 and 42 domains as in C, B and A. Each restore in its own directory
+# under /user1/shadab/sahyadri_sidm/scratch_rs<job>, the checkpoint linked; their outputs and checkpoints go there.
+# The restores start from C's state, so their SIDM events should follow C's step by step: a restore or a domain count
+# that loses events shows from the first steps on (A, 42 domains and restarted 3 times, ended 1.9% below C; B 0.7%).
+# Then compare_restore.py: events per step against C's, and the z = 0 positions particle by particle.
+# qsub -l select=1:host=H:ncpus=6:mem=16gb -v RUN=<spread128 job>[,S0=<step>] restore128.pbs   (6 cores, beside 2
+# production runs of 128 and a 48-core job within the 310-core user limit: the 14- and 42-domain restores
+# oversubscribe them, MDL's waits yield)
+#PBS -N sidm_rs128
+#PBS -q workq
+#PBS -l select=1:ncpus=6:mem=16gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+source /user1/shadab/sidm_pkdgrav3/pkdgrav3/tests/sidm/swarm_env.sh
+SB=/user1/shadab/sahyadri_sidm/sahyadri-sandbox
+I=/user1/shadab/sahyadri_sidm/pkdgrav3_io        # C's install (PKD_IO_ROOT of its run.conf)
+PKD=$I/build/pkdgrav3
+PY=/user1/shadab/sahyadri_pipeline/codes/venv/bin/python      # the pipeline's venv (numpy), only run
+T=$(dirname "$(readlink -f "$0")")
+[ -f "$T/compare_restore.py" ] || T=$SIDM_ROOT/pkdgrav3/tests/sidm/swarm   # PBS runs a copy
+J=${PBS_JOBID%%.*}
+: "${RUN:?RUN=<spread128 job>}"
+S0=${S0:-2000}
+DC=/user1/shadab/sahyadri_sidm/scratch_sp$RUN/sims/Sahyadri_L200N128/default128_sidm1/r81
+W=/user1/shadab/sahyadri_sidm/scratch_rs$J
+CHK=$(printf 'snap.%05d.chk' "$S0")
+[ -f "$DC/checkpoints/$CHK.pkl" ] || { echo "no $DC/checkpoints/$CHK.pkl"; exit 1; }
+grep -q "^PKD_IO_ROOT=$I\b" "$DC/run.conf" || { echo "C did not run $I"; exit 1; }
+echo "node $(hostname); $PKD ($(git -C $I/pkdgrav3 log --oneline -1 | cut -c1-60)); restores of $DC/checkpoints/$CHK"
+for c in "d5 1 6" "d14 2 8" "d42 6 8"; do
+  set -- $c
+  D=$W/$1
+  mkdir -p "$D/checkpoints" "$D/compressed" && cd "$D" || exit 1
+  ln -s "$DC/checkpoints/$CHK"* checkpoints/
+  printf 'import PKDGRAV\nPKDGRAV.restore("%s")\n' "$D/checkpoints/$CHK" > restart.par
+  ts=$(date +%s)
+  # shellcheck disable=SC2086
+  /usr/bin/time -v mpirun $MPIRUN_ARGS --bind-to none -np "$2" "$PKD" -sz "$3" restart.par > run.log 2> time.log
+  rc=$?
+  echo "$1 ($2 ranks x -sz $3): rc=$rc $(( $(date +%s) - ts )) s; $(grep -m1 -o ' of *[0-9]* std-dev' run.log | tr -s ' ' | cut -d' ' -f3) domains; $(grep -c '^SIDM: active' run.log) SIDM lines; $(grep -o 'Maximum resident.*' time.log)"
+  ls compressed/snap.02124.* > /dev/null 2>&1 && echo 02124 > snapnames.txt
+done
+unset PYTHONHOME
+$PY "$T/compare_restore.py" "$SB/scripts/post-process" "$S0" "C=$DC,$DC/run.full.log" "d5=$W/d5" "d14=$W/d14" "d42=$W/d42"
+du -sh "$W"
