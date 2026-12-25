@@ -20,7 +20,9 @@ for pos, vel, ids in s.iter_blocks():     # streaming, <= 65536 particles at a t
   Omega_DE, w0, wa, sigma8, n_s, running, normalization, pivot in `s.header["cosmology"]`); the full set (w0, wa, Omega_DE, Omega_rad,
   Omega_b, sigma8, n_s, ...) and values at the snapshot (E(z), H(z), Omega_m(z), growth D and f, age, comoving
   distance) in `s.cosmology`. Everything else pkdgrav3 records is in `s.info`: `sim`, `box`, `ic`, `numerics`,
-  `steps` (see docs/snapcomp_format.md). Snapshots written before 2026-11-10 give empty dicts. For w0-wa runs
+  `steps`, and `sidm` in SIDM runs (see docs/snapcomp_format.md); the code that wrote the file is
+  `s.info["sim"]["code_git"]` (a release tag such as v3.5.1-sidm.1). Snapshots written before 2026-11-10 give
+  empty dicts. For w0-wa runs
   `s.Olam` is 0.
 - Velocities are peculiar, in km/s (Gadget files store v/sqrt(a); this reader does not).
 - `mpart` = rho_crit * Omega_m * L^3 / N in Msun/h.
