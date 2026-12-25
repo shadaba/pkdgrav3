@@ -51,6 +51,18 @@ struct sidmWork {
         dueOpen.clear();
         iSlot = -1;
     }
+    /* After clear_due() and the clearing of blocks: give their memory back if the lists can hold more than nKeep
+    ** particles. The start-of-run rates pass lists every particle (14 B each in due[] and the slots, 0.25 B in
+    ** blocks); clear() keeps the capacity, so without this that memory stayed allocated for the whole run. */
+    void release_if_over(std::size_t nKeep) {
+        if (due.capacity() <= nKeep) return;
+        std::vector<std::int32_t>().swap(due);
+        std::vector<std::int32_t>().swap(dueBucket);
+        std::vector<float>().swap(dueBall);
+        std::vector<float>().swap(dueElapsed);
+        std::vector<std::uint16_t>().swap(dueOpen);
+        std::vector<std::uint32_t>().swap(blocks);
+    }
     void add_due(std::int32_t i, float fElapsed) {
         due.push_back(i);
         dueBall.push_back(0.0f);

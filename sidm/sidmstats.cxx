@@ -112,6 +112,8 @@ static void sidmFinish(PKD pkd) {
     for (auto b : W.blocks) W.marked[b] = 0;
     W.blocks.clear();
     W.clear_due();
+    // A sub-step lists at most ~1/16 of the particles at rung 0 (thinning); the start-of-run rates pass lists all
+    W.release_if_over(std::max<size_t>(size_t(1) << 16, size_t(pkd->Local()) / 4));
 }
 
 int ServiceSIDMStats::Service(PST pst, void* vin, int nIn, void* vout, int nOut) {
