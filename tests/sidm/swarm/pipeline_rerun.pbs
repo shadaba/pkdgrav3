@@ -4,10 +4,14 @@
 # they are and are compared with the new ones file by file. CDM with the SIDM install's binary (no SIDM: the production
 # source plus the gravity fix d760d07e) and its SIDM twin, one after the other, 2 ranks x 16 threads, every stage's
 # own job script in pipeline order (sim rockstar ctrees vahc dprof fits parquet verify).
-# PBS does not confine CPUs on swarm and other users' jobs share the node, so every stage runs under taskset on CORES:
-# by default, on each socket the NCPU/sockets physical cores least busy over 10 s at the start (one CPU per core).
-# ROOT/monitor.log: every 5 min the other users' running threads, in total and on these CPUs.
-#   qsub -v ROOT=<new area>,REF=<earlier area> [-v RUNS=...,STAGES=...,CORES=<cpu list>] pipeline_rerun.pbs
+# CPUs: by default the stages' threads are free over the whole node, as in production and in 1802863. PBS does not
+# confine CPUs on swarm and other users' jobs share the node: CORES=auto pins every stage (taskset) to the NCPU/sockets
+# physical cores of each socket least busy over 10 s at the start, CORES=<cpu list> to that list. Pinning does not help
+# against a job whose threads are not pinned: on 2026-12-25 (1803254, compute-1-3) such a job's threads moved onto the
+# chosen CPUs and the CDM run's all-active gravity calls 5-20 took 37% longer than in 1802863 (busiest thread
+# computing 81% against 99%, average 52% against 68%).
+# ROOT/monitor.log: every 5 min the other users' running threads, in total and on the job's CPUs (all without CORES).
+#   qsub -v ROOT=<new area>,REF=<earlier area> [-v RUNS=...,STAGES=...,CORES=auto|<cpu list>] pipeline_rerun.pbs
 #PBS -N sidm_rerun
 #PBS -q workq
 #PBS -l select=1:ncpus=32:mpiprocs=2:mem=100gb
@@ -27,7 +31,8 @@ cd "$ROOT" || exit 1
 echo "node $(hostname); sandbox $(git -C $SB log --oneline -1); SIDM install $(git -C /user1/shadab/sahyadri_sidm/pkdgrav3_io/pkdgrav3 log --oneline -1)"
 lscpu | grep -E "^(Model name|Socket|Core|Thread|NUMA node[0-9]* CPU)"
 
-if [ -z "${CORES:-}" ]; then
+CORES=${CORES:-}
+if [ "$CORES" = auto ]; then
   CORES=$("$PY" - "$NCPU" <<'EOF'
 import collections, subprocess, sys, time
 def stat():
@@ -56,14 +61,14 @@ print(','.join(map(str, sorted(chosen))))
 EOF
 )
 fi
-taskset -c "$CORES" true || { echo "taskset -c $CORES failed: stages run without it"; CORES=; }
+[ -z "$CORES" ] || taskset -c "$CORES" true || { echo "taskset -c $CORES failed: stages run without it"; CORES=; }
 echo "CPUs of this job: ${CORES:-all}"
 TS=; [ -n "$CORES" ] && TS="taskset -c $CORES"
 
 monitor() {
   while :; do
     ps -eLo user:32,psr,stat --no-headers | awk -v me="$USER" -v set=",$CORES," \
-      '$1 != me && $3 ~ /^R/ {n++; if (index(set, "," $2 ",")) m++} END {print n + 0, m + 0}' |
+      '$1 != me && $3 ~ /^R/ {n++; if (set == ",," || index(set, "," $2 ",")) m++} END {print n + 0, m + 0}' |
       { read n m; echo "$(date '+%F %T') other users' running threads: $n, on this job's CPUs: $m"; }
     sleep 300
   done
