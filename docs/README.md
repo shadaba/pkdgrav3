@@ -13,6 +13,7 @@ The `.rst` files are upstream pkdgrav3's Sphinx manual; Sphinx does not read the
 | Set up and run on pegasus (IUCAA) | [running_on_pegasus.md](running_on_pegasus.md) |
 | Read `.pkc` files, or write a reader | [snapcomp_format.md](snapcomp_format.md), then [../tools/pkcreader/README.md](../tools/pkcreader/README.md) |
 | Find how something was measured or decided | [compressed_io_plan.md](compressed_io_plan.md) |
+| Run self-interacting dark matter (branch `sidm`), or find which code made a run | [sidm.md](sidm.md) |
 
 ## The Markdown files
 
@@ -23,6 +24,7 @@ The `.rst` files are upstream pkdgrav3's Sphinx manual; Sphinx does not read the
 | [running_on_pawna.md](running_on_pawna.md) | **pawna operations:** one-command setup from GitHub, the build and its pitfalls, I/O parameters, `run_staged.pbs` options (local-SSD staging and the drain to NFS, checkpoints, restart, production binary), the drain tool, recovering data left on a node. | Day-to-day work on pawna. |
 | [running_on_pegasus.md](running_on_pegasus.md) | **pegasus operations:** cluster facts, conda-based setup, launching on one or several nodes, test results (smoke, 2 nodes, 512^3 I/O on 4 nodes: write straight to `/data`, no staging needed; 2048^3 and 2500^3 memory and step cost). | Day-to-day work on pegasus. |
 | [compressed_io_plan.md](compressed_io_plan.md) | **Project log and plan** (sections 1-22): goal, design, phases and exit criteria, results of every benchmark with how it was measured, the potential, the Ewald bug, checkpoint and restart tests, run-time and memory estimates (2048^3 to 3250^3), snapshot metadata, the pegasus large-N tests and the 3200^3 estimate. | Why a choice was made; the evidence behind a number. Sections are dated. |
+| [sidm.md](sidm.md) | **SIDM release** (branch `sidm`, tag v3.5.1-sidm.1): how a run and its snapshots name the code, the method, parameters, validation, behaviour to know (restores, spread between realizations, cost and memory), changes outside SIDM, build and deploy. The evidence is in `tests/sidm/WORKLOG.md`. | Running SIDM simulations; citing the code version. |
 | [memory_persistent_ids.md](memory_persistent_ids.md) | Persistent particle IDs without the 8-byte ID field (ordered mode, `iOrder`), with memory measurements. | Choosing memory settings for large runs. |
 | [rockstar_pkc_session_prompt.md](rockstar_pkc_session_prompt.md) | Hand-off prompt for a separate session that adds native `.pkc` reading to Rockstar in sahyadri-sandbox. | Starting that work. |
 | [upstream/ewald_bug_report.md](upstream/ewald_bug_report.md) and [upstream/ewald_simd_remainder_sign.patch](upstream/ewald_simd_remainder_sign.patch) | Report and one-line patch for the pkdgrav3 Ewald potential bug, to send to the pkdgrav3 developers. | Reporting the bug upstream. |
