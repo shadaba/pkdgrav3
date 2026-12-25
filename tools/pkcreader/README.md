@@ -29,6 +29,8 @@ for pos, vel, ids in s.iter_blocks():     # streaming, <= 65536 particles at a t
 - Decoding runs on `threads` threads (default: up to 32). Memory: the output arrays only
   (`read()` with float32: 32 B/particle; one 1% subsample of 2048^3 is 2.7 GB).
 - `PkcSnapshot` refuses a snapshot whose files do not add up to the total (missing or incomplete files).
+  For a snapshot that is deliberately incomplete (e.g. only the 1 % subsample was published or archived) open it
+  with `PkcSnapshot(prefix, partial=True)`: `npart` stays the full count and `count()` gives the particles present.
 
 `test_pkcreader.py snap.00006 [gadget_prefix]` checks the reader (and `pkc_to_gadget` output) against
 the HDF5 snapshot of the same step, written with `bCompAlsoStandard = True`.
