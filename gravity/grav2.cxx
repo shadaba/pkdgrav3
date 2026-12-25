@@ -873,6 +873,9 @@ int pkdGravInteract(PKD pkd, struct pkdKickParameters* kick, struct pkdLightcone
         wp->pPart[nP] = &p;
         wp->iPart[nP] = &p - pkd->particles.begin();
         wp->pInfoIn[nP].r = pkd->ilc.get_dr(r);
+        // The sink's previous acceleration: read by every P-P and P-C interaction (gravity/pp.h, pc.h), used only for
+        // the bGravStep sums. Unset since upstream 13284008 (2023), it held stale heap bytes, often denormal: slow on x86.
+        wp->pInfoIn[nP].a = p.have_acceleration() ? p.acceleration() : blitz::TinyVector<float, 3>(0.0f);
 
         if (p.have_newsph()) {
             const auto& NewSph = p.newsph();
