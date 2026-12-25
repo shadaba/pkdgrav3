@@ -11,7 +11,9 @@
 #  then: SIDM sub-steps, events (per-run counters summed over A's segments), max P, assertions, z = 0 P(k) of A
 #  against B (CIC on 128^3, k up to k_Nyquist / 2), particle IDs, wall times, checkpoints left.
 # qsub -l select=1:host=H1:ncpus=16:mpiprocs=2:mem=16gb+1:host=H2:ncpus=16:mpiprocs=2:mem=16gb+1:host=H3:... \
-#      -l place=scatter multinode128.pbs
+#      -l place=scatter [-v RESUME=<job>] multinode128.pbs
+# RESUME=<job>: continue the areas of that job (no set-up; A from its newest checkpoint, B only if incomplete).
+# job_sim.pbs writes its messages to <run>/logs/sim.<run>.<job>.log (pipeline_env.sh), copied after each segment.
 #PBS -N sidm_mn128
 #PBS -q workq
 #PBS -l select=3:ncpus=16:mpiprocs=2:mem=16gb
@@ -26,7 +28,8 @@ J=${PBS_JOBID%%.*}
 echo "nodes: $(sort -u $PBS_NODEFILE | tr '\n' ' '); sandbox $(git -C $SB log --oneline -1 | cut -c1-70)"
 echo "pkdgrav3 install: $(git -C /user1/shadab/sahyadri_sidm/pkdgrav3_io/pkdgrav3 log --oneline -1 | cut -c1-70)"
 for v in A B; do
-  ROOT=/user1/shadab/sahyadri_sidm/scratch_mn$J$v
+  ROOT=/user1/shadab/sahyadri_sidm/scratch_mn${RESUME:-$J}$v
+  if [ -n "${RESUME:-}" ]; then eval D$v=$ROOT/sims/Sahyadri_L200N128/default128_sidm1/r81; continue; fi
   extra=; [ $v = A ] && extra="--sim-nodes 3"
   # shellcheck disable=SC2086
   $PY $P/production/setup_production.py --site swarm --queue workq --cosmo default --N 128 --L 200 --real 81 \
@@ -42,12 +45,14 @@ for v in A B; do
 done
 
 # A: 3 nodes, stopped by iWallRunTime and restarted until all outputs are written
-t0=$(date +%s); seg=0; R=
-while [ $seg -lt 15 ]; do
+t0=$(date +%s); seg=$(ls $DA/run.seg*.log 2>/dev/null | wc -l); R=; [ $seg -gt 0 ] && R=latest
+last=$((seg + 15))
+while [ $seg -lt $last ]; do
   seg=$((seg + 1)); ts=$(date +%s)
-  CONF=$DA/run.conf PIPE_ENV=$P/pipeline_env.sh STAGE=sim RESTART=$R bash $P/job_sim.pbs > $DA/mn.seg$seg.log 2>&1
+  CONF=$DA/run.conf PIPE_ENV=$P/pipeline_env.sh STAGE=sim RESTART=$R bash $P/job_sim.pbs > /dev/null 2>&1
   rc=$?
   cp $DA/run.$J.log $DA/run.seg$seg.log 2>/dev/null
+  cp $(ls -t $DA/logs/sim.*.$J.log | head -1) $DA/mn.seg$seg.log
   echo "A segment $seg rc=$rc $(( $(date +%s) - ts )) s: $(grep -o 'pkdgrav3 exit [0-9]*; [0-9]* of [0-9]* outputs' $DA/mn.seg$seg.log | tail -1);" \
        "$(grep -o 'restart from .*' $DA/mn.seg$seg.log | head -1 | sed 's|from .*/|from |');" \
        "checkpoints: $(cd $DA/checkpoints && ls | grep '\.chk$' | tr '\n' ' ')"
@@ -61,9 +66,14 @@ grep -h "^kept\|removed\|prune" $DA/mn.seg*.log | sort | uniq -c | head -5
 
 # B: one node, uninterrupted
 ts=$(date +%s)
-CONF=$DB/run.conf PIPE_ENV=$P/pipeline_env.sh STAGE=sim bash $P/job_sim.pbs > $DB/mn.log 2>&1
-rc=$?
-cp $DB/run.$J.log $DB/run.full.log 2>/dev/null
+if [ "$(grep -c . $DB/snapnames.txt 2>/dev/null)" = "$(grep -vc '^#' $DB/output_steps.txt)" ] && [ -f $DB/run.full.log ]; then
+  echo "B: complete already ($DB)"; rc=0
+else
+  CONF=$DB/run.conf PIPE_ENV=$P/pipeline_env.sh STAGE=sim bash $P/job_sim.pbs > /dev/null 2>&1
+  rc=$?
+  cp $DB/run.$J.log $DB/run.full.log 2>/dev/null
+  cp $(ls -t $DB/logs/sim.*.$J.log | head -1) $DB/mn.log
+fi
 echo "B rc=$rc $(( $(date +%s) - ts )) s: $(grep -o 'pkdgrav3 exit [0-9]*; [0-9]* of [0-9]* outputs' $DB/mn.log | tail -1);" \
      "checkpoints: $(cd $DB/checkpoints && ls | grep '\.chk$' | tr '\n' ' ')"
 
