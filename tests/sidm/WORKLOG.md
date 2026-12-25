@@ -1248,6 +1248,34 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   The three refusals tested on throwaway directories (exit 1, nothing written). Production build not made: needs
   approval (proposed /user1/shadab/sahyadri_pipeline/pkdgrav3_sidm, then verify_bitwise.pbs, then pkd_sidm).
 
+### 2026-12-26 (night): release v3.5.1-sidm.1 prepared; runs and snapshots name the code
+- User: release the branch before the production build, with the code writing the release tag so that a run says
+  what made it. Found: the .pkc headers have carried `code_git` (git describe at configure time) since the snapcomp
+  work, but a run's log named only "pkdgrav3 3.5.1", and only when the parameter file is not a script: restores
+  (PKDGRAV.restore) printed no version at all; the headers had no SIDM parameters.
+- 67b8f463: every run's first line is "pkdgrav3 3.5.1 (git <describe>) using Python ...", restores too ("unknown"
+  without git). 85eb287f: a "sidm" member after "steps" in the info JSON, only with bDoSIDM (model text,
+  sigma_m_cm2_g, velocity_scale_kms, neighbors, timestep_kappa, max_pair_probability, random_thinning,
+  max_grav_steps, sync_velocities, rng_seed); info text 1929 characters with it (constant sigma/m), 2002
+  (velocity-dependent), of 3711. 1fdbe85f: docs/sidm.md, the release document (identification, method,
+  parameters, validation from this log, behaviour to know, changes outside SIDM, build and deploy).
+- Mac check (M4 Pro, nice 19, mpirun -np 1, -sz 4; reference tmp.nosync/pkdgrav3_rel0 = the build of 0862121a,
+  new = build.nosync with the change): 64^3 L12.5 sigma/m = 1 (production SIDM settings), z = 49 -> 5 -> 2 in 5 + 5
+  steps, production output settings (compressed, 9 subsamples, integer positions), checkpoints every 5 steps; both
+  binaries at the same time. SIDM lines 825 / 825, none differing; 16 checkpoint files byte-identical; the 18 .pkc
+  files: every block identical (SHA-1 and particle count from the index; 15 files order them differently, as do 2
+  between two runs of the new binary: the order the writer threads finish), positions, velocities and IDs
+  identical by ID (tools/pkcreader), header bytes outside the info text identical, the info differing only in
+  code_git (18 files), written_utc (9) and the new member. Restore of the step-5 checkpoint (the end of the first
+  segment) with the new binary: the version line printed; its 297 SIDM lines of steps 6-10 identical to the
+  uninterrupted run's (the events field left out: the first line after a restore shows the total), its outputs
+  with the member. CDM (bDoSIDM False, 5 steps): no member. Velocity-dependent (w = 100 km/s, 5 steps): the model
+  text names velocity_scale_kms. Test 1 (np1 32 500 0.002): PASS, nscat and v bitwise those of the reference
+  binary, 16422 events.
+- run-manager-sidm 5b2adc7 (+ docs/api 575a5a3): install_sidm.sh takes a release tag as PKD_COMMIT (fetches
+  tags), refuses a clone with local changes, writes the release (git describe) into README.txt and stops when the
+  binary does not carry it.
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
