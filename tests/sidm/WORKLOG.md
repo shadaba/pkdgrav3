@@ -1077,6 +1077,15 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   is 2.5% slower than unfixed CDM (1439 / 1404 s). Snapshots: fix5's four bitwise identical (fixed = unfixed CDM,
   and = fix4's CDM); the fixed SIDM z = 0 snapshot of fix4 r1 = r2 = fix2's fixed = side4's unfixed (all 2 x 7
   threads); test5_rec72 (2 x 8 threads) differs, as a different decomposition does.
+- User: hand the production fix to the run-manager session; finalise it on the sidm branch. Hand-off note and patch
+  on swarm: /user1/shadab/sidm_pkdgrav3/GRAVITY_FIX_FOR_PRODUCTION.txt and gravity_fix_d760d07e.patch (`git apply`
+  to the production source a99f6142 checked on a copy of grav2.cxx: applies at line 875; production only read).
+- SIDM install /user1/shadab/sahyadri_sidm/pkdgrav3_io rebuilt at 49bfe801 (install_sidm.sh swarm, 2026-12-25 09:07;
+  was 5e418aae): steps 1 and 2 and the gravity fix. verify_bitwise 1803253 (compute-1-2, the install's binary and
+  its own scripts): Test 1 PASS on 1, 2 and 4 ranks, bitwise across them and to 2026-12-23 (16422 events);
+  Test 5 s1m16k4 128^3 (2 x 8): z = 0 snapshot bitwise identical to test5_fix/knn, 3912 / 3912 SIDM lines; wall
+  1230 s (1802962, the 72-B build without the fix, same node: 1757 s; the reference 1661 s; node load differs
+  between jobs); SIDM passes 82.4 s; max RSS 1.877 GB per rank; 72 B per particle.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
