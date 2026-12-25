@@ -1221,7 +1221,22 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   Events in the 10 steps after each restore, A against B and C: 22 / 36 / 32 (491-500), 371 / 356 / 375, 465 / 470 /
   449; after 100 steps 564 / 561 / 567, 3946 / 3886 / 3851, 4483 / 4652 / 4532. No loss at the restores, but 3 runs
   cannot tell a ~1% effect of the domain count from the spread. restore128.pbs (C's step-2000 checkpoint, z = 0.06,
-  restored on 5, 14 and 42 domains, compared step by step with C): RESTORE_RESULT
+  restored on 5, 14 and 42 domains, compared step by step with C): 1803292 launched only the 1-rank restore (Open
+  MPI counts PBS's slots, 1 per chunk; fixed with --map-by :OVERSUBSCRIBE); 1803293 (compute-1-2, 23:46): to z = 0
+  (124 steps) on 5 domains (1 x 6, 228 s), 14 (2 x 8, 97 s) and 42 (6 x 8, 44 s), no assertion lines. Against C:
+  5647 / 5648 / 5641 events against 5589 (+1.04 / +1.06 / +0.93%, sd 1.90%), different from the first step on (38
+  against 50 events, other active counts): a restore draws anew (simulate.cxx getDeltaSteps cuts the interval's
+  remaining steps from the restored time, and the draws are keyed by dTime's bits); the 1-rank restore of 1803292
+  and of 1803293 have the same SIDM and step lines. Against each other (same restored state, same draws): per-step
+  events equal for the first 31 (14 domains) and 53 (42 domains) steps, active counts for 24, totals within 3 and 6
+  events (+0.02%, -0.11%); z = 0 positions identical for 98.8% of the particles (rms 1.04 / 0.50 kpc/h; against C
+  92%, 26 kpc/h). A 1.9% loss on 42 domains would be ~107 events. With A, B and C within 1 event over the first
+  400 steps (5, 14, 42 domains): neither the domain count nor the restores change the events; A's -1.2% against B
+  (and C's +0.7%) is the spread between realizations, ~1% per run here (the 3 totals: sd 0.97%), not a loss.
+  Cores: 1803293 asked for 6 and ran the 2 x 8 and 6 x 8 restores (16 and 48 threads) on other cores of the node:
+  swarm's PBS does not hold a job to its cores (CPU time 1:21:44 in 6:15 wall, 13 cores on average; compute-1-2 had
+  52 free cores, its other job 12). restore128.pbs now skips a layout with more threads than the job's cores
+  (ncpus=48 runs all three).
 - User: the SIDM install should be a production build next to sahyadri_pipeline/pkdgrav3_io, its build written
   down (a deploy of this branch). install_sidm.sh (run-manager-sidm 1433ac7, 4e7ba8d): target directory, pinned
   commit (PKD_COMMIT, detached), one retry of a failed build (the failed logs kept), refuses the production
