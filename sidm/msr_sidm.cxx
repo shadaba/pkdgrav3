@@ -206,3 +206,20 @@ void MSR::SIDMScatter(double dTime, double dDelta, uint8_t uRung, bool bSIDMRung
     const double dPwarn = dPcap > 0.0 ? dPcap : 0.1;
     if (dPmaxPass > dPwarn) print_warning("WARNING: SIDM: max P_ij = {:.3f} > {:.3f}\n", dPmaxPass, dPwarn);
 }
+
+/*
+** The SIDM model and its parameters for the info text of compressed snapshots (msr_writecompressed.cxx): the member
+** ',"sidm":{...}' after "steps"; empty without bDoSIDM. Its keys differ from those of the other sections (Rockstar's
+** pkc reader finds "E_z" by name); docs/snapcomp_format.md lists them.
+*/
+std::string MSR::SIDMInfoJson() {
+    if (!parameters.get_bDoSIDM()) return "";
+    const double w = parameters.get_dSIDMVelScale();
+    return fmt::format(",\"sidm\":{{\"model\":\"elastic isotropic scattering, {}\",\"sigma_m_cm2_g\":{:.10g},\"velocity_scale_kms\":{:.10g},"
+                       "\"neighbors\":{},\"timestep_kappa\":{:.6g},\"max_pair_probability\":{:.6g},\"random_thinning\":{},\"max_grav_steps\":{:.6g},"
+                       "\"sync_velocities\":{},\"rng_seed\":{}}}",
+                       w > 0.0 ? "sigma/m = sigma_m_cm2_g / (1 + (v/velocity_scale_kms)^2)^2, v the relative speed of the pair" : "constant sigma/m",
+                       parameters.get_dSIDMCrossSection(), w > 0.0 ? w : 0.0, parameters.get_nSIDMNeighbors(), parameters.get_dSIDMTimestepKappa(),
+                       parameters.get_dSIDMMaxPairProb(), parameters.get_bSIDMRungs() ? "true" : "false", parameters.get_dSIDMMaxGravSteps(),
+                       parameters.get_bSIDMSyncVel() ? "true" : "false", parameters.get_iSIDMSeed());
+}

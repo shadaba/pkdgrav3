@@ -106,7 +106,7 @@ Top level:
 | key | unit | meaning |
 |---|---|---|
 | `name`, `set`, `comment` | - | parameters achSimName (default: run directory name), achSimSet, achSimComment |
-| `code`, `code_git` | - | pkdgrav3 version; `git describe` of the source at configure time (`-dirty` = local changes) |
+| `code`, `code_git` | - | pkdgrav3 version; `git describe` of the source at configure time: a release tag (e.g. `v3.5.1-sidm.1`) when built at one, else `<tag>-<commits>-g<hash>`; `-dirty` = local changes. The same string is on the first line of every run's log |
 | `written_utc` | ISO 8601, UTC | when the snapshot was written |
 | `host` | - | host of the master process |
 | `mpi_processes`, `threads` | - | MPI processes; worker threads in total (pkdgrav3 Threads()) |
@@ -176,6 +176,20 @@ Top level:
 | `steps_per_segment` | - | nSteps (one number if all segments are equal, else a list) |
 | `segment_end_redshifts` | - | dRedTo list (6 significant digits) |
 | `output_interval` | steps | iOutInterval |
+
+`sidm`: self-interacting dark matter (branch `sidm`, from v3.5.1-sidm.1; only in SIDM runs, bDoSIDM)
+
+| key | unit | meaning |
+|---|---|---|
+| `model` | - | "elastic isotropic scattering, constant sigma/m" or "..., sigma/m = sigma_m_cm2_g / (1 + (v/velocity_scale_kms)^2)^2, v the relative speed of the pair" |
+| `sigma_m_cm2_g` | cm^2/g | (sigma/m)_0, dSIDMCrossSection |
+| `velocity_scale_kms` | km/s | w, dSIDMVelScale (0: constant sigma/m) |
+| `neighbors` | - | nSIDMNeighbors: neighbours that set the kernel and the candidate partners |
+| `timestep_kappa` | - | dSIDMTimestepKappa: SIDM step kappa / (rho sigma/m v) |
+| `max_pair_probability` | - | dSIDMMaxPairProb: a sub-step above it is scattered in several passes |
+| `random_thinning`, `max_grav_steps` | -, steps | bSIDMRungs (per-particle SIDM steps by random thinning) and dSIDMMaxGravSteps |
+| `sync_velocities` | - | bSIDMSyncVel: velocities synchronised to the scatter time |
+| `rng_seed` | - | iSIDMSeed |
 
 Files written before these keys existed have only `code`, the steps and `name`; readers should treat
 every key as optional (`tools/pkcreader` returns empty dicts).

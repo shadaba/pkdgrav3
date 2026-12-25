@@ -161,6 +161,7 @@ class MSR {
     void SIDMSetSMF(SMF* smf, double dTime, double dDelta);
     void SIDMScatter(double dTime, double dDelta, uint8_t uRung = 0, bool bSIDMRungs = false, double dStep = -1.0, bool bKickOpen = true,
                      bool bRateOnly = false);
+    std::string SIDMInfoJson(); // the "sidm" member of the compressed snapshot info text ("" without bDoSIDM)
     void OutASCII(std::string_view File, int iType, int nDims, int iFileType);
     void OutArray(std::string_view File, int iType, int iFileType);
     void OutArray(std::string_view File, int iType);

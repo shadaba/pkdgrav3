@@ -195,10 +195,10 @@ void MSR::WriteCompressed(std::string_view FileName, double dTime) {
     for (size_t k = 0; k < zTo.size(); ++k) zs += fmt::format("{}{:.6g}", k ? "," : "", zTo[k]);
     std::string steps = fmt::format("{{\"step\":{},\"total_steps\":{},\"steps_per_segment\":{},\"segment_end_redshifts\":[{}],\"output_interval\":{}}}",
                                     in.iStep, nTot, same && !nSteps.empty() ? std::to_string(nSteps[0]) : "[" + ns + "]", zs, parameters.get_iOutInterval());
-    std::string info =
-        fmt::format("{{\"code\":\"pkdgrav3 {}\",\"pos_step_kpch_requested\":{},\"vel_step_kms\":{},\"pot_step_kms2\":{},\"name\":\"{}\","
-                    "\"sim\":{},\"box\":{},\"ic\":{},\"cosmology\":{},\"numerics\":{},\"steps\":{}}}",
-                    PACKAGE_VERSION, parameters.get_dCompPosStep(), in.dVelStep, in.dPotStep, js(std::string(FileName)), sim, box, ic, cosmo, num, steps);
+    std::string info = fmt::format("{{\"code\":\"pkdgrav3 {}\",\"pos_step_kpch_requested\":{},\"vel_step_kms\":{},\"pot_step_kms2\":{},\"name\":\"{}\","
+                                   "\"sim\":{},\"box\":{},\"ic\":{},\"cosmology\":{},\"numerics\":{},\"steps\":{}{}}}",
+                                   PACKAGE_VERSION, parameters.get_dCompPosStep(), in.dVelStep, in.dPotStep, js(std::string(FileName)), sim, box, ic, cosmo,
+                                   num, steps, SIDMInfoJson());
     if (info.size() >= sizeof(in.achInfo)) throw std::runtime_error(fmt::format("compressed output: info text too long ({} bytes)", info.size()));
     std::strncpy(in.achInfo, info.c_str(), sizeof(in.achInfo) - 1);
 
