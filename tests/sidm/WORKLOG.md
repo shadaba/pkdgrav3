@@ -1087,6 +1087,72 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   1230 s (1802962, the 72-B build without the fix, same node: 1757 s; the reference 1661 s; node load differs
   between jobs); SIDM passes 82.4 s; max RSS 1.877 GB per rank; 72 B per particle.
 
+### 2026-12-25 (afternoon): the 256^3 L200 pipeline test again, with the fixed install
+- pipeline_rerun.pbs 1803255 (compute-1-3, 32 cores, 2 ranks x 16 threads, threads free over the node as
+  job_sim.pbs runs them; new area scratch_test2, set up by setup_production.py of run-manager-sidm 202b10e like
+  scratch_test: same p.par apart from paths; both runs with the SIDM install 49bfe801, i.e. with the gravity fix;
+  CDM then SIDM, each through the 8 stages, then every output compared byte for byte with 1802863, whose CDM ran
+  the production binary a99f6142 and SIDM the install at 5e418aae). A first try pinned to the 32 least busy cores
+  (1803254) lost 37% to another user's unpinned threads and was deleted after 6 min. All 16 stages rc 0, pkdgrav3
+  CHECK OK with 11 of 11 outputs each. Stage seconds, new / 1802863:
+  | run | sim | rockstar | ctrees | vahc | dprof | fits | parquet | verify |
+  | CDM | 6471 / 9018 | 138 / 143 | 29 / 29 | 174 / 206 | 34 / 39 | 14 / 14 | 2 / 3 | 9 / 11 |
+  | SIDM | 7254 / 12083 | 139 / 144 | 29 / 31 | 160 / 207 | 32 / 41 | 13 / 15 | 2 / 3 | 10 / 9 |
+- Phases (log_phases.sh, BLOCK=400; pkdgrav3's Wallclock lines, wall and max RSS from /usr/bin/time):
+  | run | wall | sub-steps | gravity | SIDM passes | domain (ms per call) | tree (ms per build) | drift | other | rung-0 Gflop/s |
+  | CDM old (production binary) | 8997 | 2414 | 8342 | 0 | 270 (126.5) | 223 (92.0) | 18 | 143 | 427.0 |
+  | SIDM old (5e418aae, 96 B) | 12061 | 3276 | 9310 | 1188 | 587 (274.5) | 481 (146.5) | 48 | 447 | 382.8 |
+  | CDM new | 6456 | 2414 | 5804 | 0 | 223 (104.1) | 204 (84.1) | 15 | 211 | 613.8 |
+  | SIDM new (72 B) | 7230 | 3288 | 5704 | 556 | 355 (166.0) | 317 (96.2) | 31 | 266 | 624.9 |
+  SIDM / CDM wall 1.120 (old 1.341). Rung 0: 2156 calls in all four, the same work (3,559,870 Gflop CDM, 3,560,710
+  SIDM); SIDM / CDM time per 400 calls 0.940, 0.974, 1.005, 1.011, 1.009, 0.999 (old 1.013-1.208). SIDM's extra
+  774 s: passes 556, domain decomposition +132, tree builds +113 (885 more), drift +16, other +55; gravity -100 s.
+  CDM new / old: wall -28.2%, rung-0 time per 400 calls 0.66-0.73 (the fix). Scatter events 1,095,646 (old
+  1,097,583), max P 0.048 (0.046), no sub-step split. Node: other users' threads 15-16 for the first 40 min of the
+  CDM run, then 1-2 (monitor.log every 5 min).
+- Memory, max RSS per rank: CDM 3,857,244 kB (old 3,859,860), SIDM 4,314,804 kB (old 4,354,384): +55.9 B per
+  particle (8.39M per rank). pkdgrav3's "Resident (MB)" after the first gravity, ranks 0 / 1: CDM 3371 / 3410,
+  SIDM 3821 / 3860, old SIDM 3864 / 3904. SIDM's +450 MB per rank = the record (+36 B on 15 x 615,166 slots,
+  332 MB) + 117 MB: the start-of-run rates pass ("SIDM: rates of 16777216 particles") lists every particle in the
+  sub-step lists (due, dueBall, dueElapsed, dueOpen: 14 B each), and clear() kept their capacity for the whole run.
+  70db032b gives it back at the end of that pass (when the lists can hold more than a quarter of the thread's
+  particles; a rung-0 sub-step lists ~1/16). mem256.pbs 1803271 (compute-1-10, the same p.par for 2 steps, z = 49
+  -> 46, 2 x 16 threads, one binary after the other): install 49bfe801 / build_swarm_rel 70db032b: Resident after
+  the first gravity 3821 / 3784 MB (rank 0), 3861 / 3824 (rank 1); max RSS 4,168,548 / 4,045,640 kB (-120 MB per
+  rank, -14.3 B per particle). The peak comes after the pass (output writing), and the freed memory is reused there
+  instead of new pages, so the peak loses all of it although the Resident line right after the pass only drops by
+  37 MB. verify_bitwise 1803270 (compute-1-2, build_swarm_rel = 70db032b, the production env's compilers as the
+  install): Test 1 PASS on 1, 2 and 4 ranks, bitwise across them and to 2026-12-23 (16422 events); Test 5 s1m16k4
+  128^3 (2 x 8): z = 0 snapshot bitwise identical to the install's (test5_install49), SIDM lines 3912 / 3912, none
+  differing; max RSS 1,865,820 against 1,876,744 kB; wall 1209 s (1230), SIDM passes 81.2 s (82.4). Mac Test 1 64^3
+  x 60 steps: 1 thread (lists freed every step) and 4 threads (kept) bitwise identical, 15863 events.
+- Checkpoints: CDM 36.0, SIDM 72.0 B per particle (21 each; old SIDM 96.0).
+- Outputs against 1802863: SIDM differs everywhere, as expected (a8900597 and 48d831a5 change results). CDM differs
+  too: all 198 .pkc files (the 4096-B header's text has code_git, time and host, and the particle data differ as
+  well), and so do the halo files and 6 of 8 profile files. The work is the same (3,559,870 Gflop in 2156 rung-0 calls,
+  2414 sub-steps), Pmm of out_9.pk equals the old one to 7 digits in the first k bins, and halo counts per mass bin
+  differ by 1-3 (5826 / 5824 at 100-300 particles). Both installs use the same compiler (conda gcc 15.3.0), flags
+  (-O3, icelake-server) and libraries. So the SIDM install's CDM is not bitwise identical to the production
+  binary's, and a CDM twin from production differs from s0 at the rounding level. Within the sidm branch the fix
+  changes no bit (fix5). The run manager's own test (pkdfix_sw 1803264: the production source with and without the
+  patch) settles it for production.
+- Production CDM 2048^3 L200 (read only: default2048/r*/run.<job>.log, time.<job>.log): r7 (doubles, 48 B) finished
+  in 7 jobs of 2 nodes x 64 cores: 2126 steps, 5832 sub-steps, wall 1,421,602 s = 395 h = 50,500 core-hours, max RSS
+  208-215 GB per rank. r81 (integer positions, 36 B, production binary) keeps r7's pace (steps 0-264 and 264-571 in
+  two 71-h jobs; r7 0-260, 260-573); max RSS 164.5 then 169.2 GB per rank = 80.7 B per particle. In r81's first job
+  gravity is 89% of the wall (rung 0: 221,109 s at 1690 Gflop/s = 13.6 per worker of 124; at 256^3 here 14.2 per
+  worker unfixed, 20.5 fixed), tree builds 15,046 s (~15 s each), domain decomposition 7,211 s.
+- Memory over a run (pkdgrav3's "resident size: max=" after every gravity step, GiB per rank): production r81 145.2
+  at the first step, 156.6 at the end of the first job, 161.3 at the end of the second (= its max RSS): it grows by
+  ~8 B per particle and peaks at the end. 256^3: CDM 3.331 -> 3.618, SIDM 3.770 -> 4.111 (lists kept).
+- Projection to SIDM 2048^3 L200 (sigma/m = 1, 72-B record): memory 80.7 + 39.6 (record, x 1.1 store) = 120 B per
+  particle at the end of a run, 1.03 TB. The start-of-run rates pass adds 14 B while it runs, when the run's memory
+  is ~8 B lower than at its end: a peak of ~126 B (1.08 TB) with 70db032b, ~134 B (1.15 TB) without it (the lists
+  then also sit on top of the growth). 2 nodes (960 GB) cannot hold it; 3 nodes can, 360-385 GB per node of 480. Time: SIDM / CDM 1.12 at 256^3 with both fixed; at 2048^3 about
+  1.12 x a fixed CDM run's core-hours, plus whatever 6 ranks lose to 4 in scaling. The fix's gain at 2048^3 is not
+  measured. run-manager-sidm 01166ad: SIDM_BPP 72 -> 56, SIDM_CHK_BPP 60 -> 36 (setup_production.py now plans 3
+  nodes at 2048^3, was 4).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
