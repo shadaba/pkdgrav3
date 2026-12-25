@@ -1,0 +1,106 @@
+#!/bin/bash
+# The 256^3 L200 pipeline test of 1802863 (pipeline_e2e.pbs) again with the current SIDM install, in a new working
+# area set up the same way (setup_production.py --root ROOT, same realisation and seed), so the earlier outputs stay as
+# they are and are compared with the new ones file by file. CDM with the SIDM install's binary (no SIDM: the production
+# source plus the gravity fix d760d07e) and its SIDM twin, one after the other, 2 ranks x 16 threads, every stage's
+# own job script in pipeline order (sim rockstar ctrees vahc dprof fits parquet verify).
+# PBS does not confine CPUs on swarm and other users' jobs share the node, so every stage runs under taskset on CORES:
+# by default, on each socket the NCPU/sockets physical cores least busy over 10 s at the start (one CPU per core).
+# ROOT/monitor.log: every 5 min the other users' running threads, in total and on these CPUs.
+#   qsub -v ROOT=<new area>,REF=<earlier area> [-v RUNS=...,STAGES=...,CORES=<cpu list>] pipeline_rerun.pbs
+#PBS -N sidm_rerun
+#PBS -q workq
+#PBS -l select=1:ncpus=32:mpiprocs=2:mem=100gb
+#PBS -l walltime=10:00:00
+#PBS -j oe
+set -u
+SB=/user1/shadab/sahyadri_sidm/sahyadri-sandbox
+P=$SB/scripts/pkdgrav3_pipeline
+PY=/user1/shadab/sahyadri_pipeline/codes/venv/bin/python
+BOX=${BOX:-Sahyadri_L200N256}
+ROOT=${ROOT:?-v ROOT=<working area written by setup_production.py --root>}
+REF=${REF:-/user1/shadab/sahyadri_sidm/scratch_test}
+T=$ROOT/sims/$BOX
+J=${PBS_JOBID%%.*}
+NCPU=${PBS_NCPUS:-32}
+cd "$ROOT" || exit 1
+echo "node $(hostname); sandbox $(git -C $SB log --oneline -1); SIDM install $(git -C /user1/shadab/sahyadri_sidm/pkdgrav3_io/pkdgrav3 log --oneline -1)"
+lscpu | grep -E "^(Model name|Socket|Core|Thread|NUMA node[0-9]* CPU)"
+
+if [ -z "${CORES:-}" ]; then
+  CORES=$("$PY" - "$NCPU" <<'EOF'
+import collections, subprocess, sys, time
+def stat():
+    d = {}
+    for l in open('/proc/stat'):
+        if l.startswith('cpu') and l[3].isdigit():
+            f = l.split(); v = [int(x) for x in f[1:]]
+            d[int(f[0][3:])] = (sum(v), v[3] + v[4])
+    return d
+a = stat(); time.sleep(10); b = stat()
+busy = {c: 1 - (b[c][1] - a[c][1]) / max(1, b[c][0] - a[c][0]) for c in a}
+cores = collections.defaultdict(list)                 # (socket, core) -> its CPUs
+for l in subprocess.run(['lscpu', '-p=CPU,CORE,SOCKET'], capture_output=True, text=True).stdout.splitlines():
+    if not l.startswith('#'):
+        cpu, core, sock = map(int, l.split(','))
+        cores[(sock, core)].append(cpu)
+socks = sorted({k[0] for k in cores})
+n = int(sys.argv[1]) // len(socks)
+chosen = []
+for s in socks:
+    cs = sorted((k for k in cores if k[0] == s), key=lambda k: (max(busy[c] for c in cores[k]), k[1]))
+    chosen += [min(cores[k]) for k in cs[:n]]
+    print('socket %d: %d cores, busy %.2f CPUs in all; chosen %d with busy %.2f' % (s, len(cs),
+          sum(busy[c] for k in cs for c in cores[k]), n, sum(busy[c] for k in cs[:n] for c in cores[k])), file=sys.stderr)
+print(','.join(map(str, sorted(chosen))))
+EOF
+)
+fi
+taskset -c "$CORES" true || { echo "taskset -c $CORES failed: stages run without it"; CORES=; }
+echo "CPUs of this job: ${CORES:-all}"
+TS=; [ -n "$CORES" ] && TS="taskset -c $CORES"
+
+monitor() {
+  while :; do
+    ps -eLo user:32,psr,stat --no-headers | awk -v me="$USER" -v set=",$CORES," \
+      '$1 != me && $3 ~ /^R/ {n++; if (index(set, "," $2 ",")) m++} END {print n + 0, m + 0}' |
+      { read n m; echo "$(date '+%F %T') other users' running threads: $n, on this job's CPUs: $m"; }
+    sleep 300
+  done
+}
+monitor > "$ROOT/monitor.log" 2>&1 &
+MON=$!
+
+for run in ${RUNS:-default256 default256_sidm1}; do
+  CONF=$T/$run/r2/run.conf
+  for st in ${STAGES:-sim rockstar ctrees vahc dprof fits parquet verify}; do
+    t0=$(date +%s)
+    CONF=$CONF PIPE_ENV=$P/pipeline_env.sh STAGE=$st $TS bash $P/job_$st.pbs > $T/$run/r2/logs/e2e.$st.log 2>&1
+    rc=$?
+    echo "$run $st rc=$rc $(( $(date +%s) - t0 )) s"
+    [ $rc = 0 ] || { tail -15 $T/$run/r2/logs/e2e.$st.log; break; }
+  done
+  grep -E "Elapsed|Maximum resident" $T/$run/r2/time.$J.log 2>/dev/null
+done
+kill $MON 2>/dev/null
+
+# the new files against the earlier area's, byte for byte, by group
+cmpset() {
+  local new=$1 ref=$2 n=0 same=0 diff=0 miss=0 f g
+  shift 2
+  for f in "$@"; do
+    [ -f "$f" ] || continue
+    n=$((n + 1)); g=$ref/${f#$new/}
+    if [ ! -f "$g" ]; then miss=$((miss + 1)); elif cmp -s "$f" "$g"; then same=$((same + 1)); else diff=$((diff + 1)); fi
+  done
+  echo "$n files: $same identical, $diff different, $miss not in the reference"
+}
+for run in ${RUNS:-default256 default256_sidm1}; do
+  S=$T/$run/r2; H=$ROOT/halos/$BOX/$run/r2
+  echo "== $run against $REF"
+  echo "snapshots (compressed/*.pkc): $(cmpset $ROOT $REF $S/compressed/*.pkc)"
+  for e in trees vahc tens vpot pk; do echo "halos out_*.$e: $(cmpset $ROOT $REF $H/out_*.$e)"; done
+  echo "profiles dprof/*: $(cmpset $ROOT $REF $H/dprof/*)"
+done
+grep -c "on this job's CPUs: 0$" "$ROOT/monitor.log" | sed 's/$/ monitor samples with no other user on this job'"'"'s CPUs/'
+awk '{print $NF}' "$ROOT/monitor.log" | sort -n | tail -1 | sed 's/^/most other-user threads on this job'"'"'s CPUs in one sample: /'
