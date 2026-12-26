@@ -1319,6 +1319,19 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - Cleanup: Mac tmp.nosync emptied (8.2 GB of test runs and test binaries), the __pycache__ directories, the
   merge-check worktree and the scratchpad. pawna: nothing of this project there (read-only probes only; no SIDM
   files under ~, /user/shadab or /storage/shadab).
+- swarm test data deleted (the user's approval, 26 Dec; first checked that no job, cron entry or kept file uses
+  it): rm -rf by explicit paths on the login node, 41 s, rc 0. Deleted: sidm_pkdgrav3/runs (leap's runs, all),
+  runs_swarm except test1_box and test5_install49 (the references of verify_bitwise.pbs) and verify_prod_sidm1.out
+  (the check of the production install); sahyadri_sidm/scratch_test, scratch_test2 except outputs_test.txt (read by
+  multinode128.pbs and spread128.pbs), scratch_mn1803278A/B, scratch_sp1803291, scratch_rs1803292/3, the test
+  installs pkdgrav3_sidm_t and pkdgrav3_sidm_rc, guard_test; the builds build_cov, build_vdep and build_swarm* with
+  their logs. The account's /user1 usage (lfs quota -hu): 39.16 T and 777,145 files before, 38.82 T and 707,278
+  after (net: the two production simulations write meanwhile). Left (du): sidm_pkdgrav3 2.4G (the work clone,
+  leap's build, ana, conda_pkgs, the source copies pkdgrav3_<name> and their patches), sahyadri_sidm 1.3G (the SIDM
+  clone, the work-area install). build_swarm, the default PKDGRAV3 of swarm_env.sh, is gone: bash
+  tests/sidm/swarm_build.sh makes it again. Scripts whose default inputs were deleted need new ones if run again:
+  pipeline_rerun.pbs (REF), mem256.pbs (PAR), spread128.pbs and restore128.pbs, verify_fix/list/margin.pbs,
+  side128.pbs and test1_np.pbs (build_swarm_fix), the infall scripts (build_vdep), smoke.pbs, mdl/stock_np8.pbs.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
