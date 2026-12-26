@@ -1290,6 +1290,36 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   README.txt "release v3.5.1-sidm.1", the binary carries it. The production build at the tag is not made: it needs
   the user's approval.
 
+### 2026-12-26 (morning): the production SIDM install built and checked; handover of the merge and the 2048^3 run
+- Production install (the user's approval, 26 Dec): install_sidm.sh (run-manager-sidm 5b2adc7)
+  PKD_COMMIT=v3.5.1-sidm.1 into /user1/shadab/sahyadri_pipeline/pkdgrav3_sidm, swarm login node: 444 s in all.
+  The first try failed in a cmake try_compile ("cmListFileCache: error can not open file", the Lustre flakiness
+  seen before; its logs kept in build_failed/), the script's retry passed. README.txt: release v3.5.1-sidm.1,
+  branch sidm at c8bb437c, env -> pkdgrav3_io/env (conda-forge gcc 15.3.0-7), Release, icelake-server; the binary
+  carries the tag (grep -a).
+- verify_bitwise 1803351 on it (compute-1-2, host= pinned, 16 cores; 21:47 wall, CPU time 5:38:10 = 15.5 cores
+  on average; Exit 0): Test 1 PASS on 1, 2 and 4 ranks (-sz 15, 7, 4), bitwise across them and to 2026-12-23 (16422
+  events, velocities bitwise); Test 5 s1m16k4: z = 0 snapshot bitwise identical to test5_install49, SIDM lines
+  3912 / 3912, none differing; wall 1230 s (reference 1230), max RSS 1,865,484 kB (1,876,744), SIDM passes 82.5 s
+  (82.4).
+- run-manager-sidm 5938773: SITES['swarm']['pkd_sidm'] -> /user1/{user}/sahyadri_pipeline/pkdgrav3_sidm (was the
+  work-area /user1/shadab/sahyadri_sidm/pkdgrav3_io, which runs set up with it keep); guide 20 and 20.1 updated.
+  f4cedf9: tools/merge_checks/cdm_unchanged.py, the checks of 25 Dec as one script; rerun on the Mac against
+  4326444: 18 expected lines per CDM configuration (198 in all), 107 / 107 plan lines identical, the post file as
+  expected; check 4 now shows PKD_IO_ROOT=/user1/shadab/sahyadri_pipeline/pkdgrav3_sidm. 523af08: the manager's
+  usage line lists postprocess dprof.
+- docs/handover_sidm_deploy.md (run-manager-sidm 5f44bdf, 22880d4) for the run-manager session, steps 2 (merge,
+  deploy) and 3 (the SIDM 2048^3 r81 run), by the user's decision not done here. Checked against the code and the
+  live manager (pawna config.json and queues.txt, read only): run-manager moved to 5862f4d (14 commits since
+  4326444); the trial merge conflicts in the same 4 files, 2 hunks each in setup_production.py and manager.py, both
+  sides kept (the handover gives each). Swarm runs at most 2 simulations (max_sim_running 2) and a wall-time
+  restart is queued at priority -1, so the SIDM run (priority 4) starts when a CDM simulation finishes or is
+  paused; SIDM 180 + one CDM 128 = 308 of the 310 running cores: other jobs of the account on swarm, these tests
+  too, then delay the next start.
+- Cleanup: Mac tmp.nosync emptied (8.2 GB of test runs and test binaries), the __pycache__ directories, the
+  merge-check worktree and the scratchpad. pawna: nothing of this project there (read-only probes only; no SIDM
+  files under ~, /user/shadab or /storage/shadab).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).
