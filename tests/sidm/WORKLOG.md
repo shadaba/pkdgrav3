@@ -1282,6 +1282,13 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   bitwise across them and to 2026-12-23 (16422 events, velocities bitwise); Test 5 s1m16k4 128^3 (2 x 8): z = 0
   snapshot bitwise identical to test5_install49, SIDM lines 3912 / 3912, none differing; wall 1222 s (1230), max
   RSS 1,866,004 kB (1,876,744), SIDM passes 82.6 s (82.4).
+- Tag v3.5.1-sidm.1 (annotated) on c8bb437c, pushed to origin; 01e28120..c8bb437c change only docs and this log.
+  Mac at the tag (fresh configure): PKD_GIT_DESCRIBE "v3.5.1-sidm.1"; a 5-step CDM run's first line
+  "pkdgrav3 3.5.1 (git v3.5.1-sidm.1) using Python 3.13.5", its .pkc code_git v3.5.1-sidm.1. swarm, install_sidm.sh
+  into pkdgrav3_sidm_rc: with a line appended to a tracked file of the clone, exit 1 "has local changes" (file
+  restored, clone clean); then PKD_COMMIT=v3.5.1-sidm.1 (the production command, work-area directory): 169 s,
+  README.txt "release v3.5.1-sidm.1", the binary carries it. The production build at the tag is not made: it needs
+  the user's approval.
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
