@@ -1275,6 +1275,13 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
 - run-manager-sidm 5b2adc7 (+ docs/api 575a5a3): install_sidm.sh takes a release tag as PKD_COMMIT (fetches
   tags), refuses a clone with local changes, writes the release (git describe) into README.txt and stops when the
   binary does not carry it.
+- Release candidate on swarm: install_sidm.sh (5b2adc7) PKD_COMMIT=01e28120 into the work area
+  /user1/shadab/sahyadri_sidm/pkdgrav3_sidm_rc, login node: 231 s with the clone, first try; README.txt release
+  v3.5.1-snapcomp.1-164-g01e28120cb55 (no -dirty; the binary carries it). verify_bitwise 1803308 (compute-1-2,
+  16 cores, host= pinned; 21:30 wall, CPU time 5:35:33 = 15.6 cores on average): Test 1 PASS on 1, 2 and 4 ranks,
+  bitwise across them and to 2026-12-23 (16422 events, velocities bitwise); Test 5 s1m16k4 128^3 (2 x 8): z = 0
+  snapshot bitwise identical to test5_install49, SIDM lines 3912 / 3912, none differing; wall 1222 s (1230), max
+  RSS 1,866,004 kB (1,876,744), SIDM passes 82.6 s (82.4).
 
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).

@@ -67,7 +67,7 @@ All in [parameters.toml](../parameters.toml), section "Self-Interacting Dark Mat
 | 7: infall of a bound pair (1e11 + 1e10 Msun) into a 1e12 Msun host: CDM, sigma/m = 1, velocity-dependent | code checks PASS (and in the two follow-ups) |
 | swarm 256^3 L200 CDM and SIDM twins (Sahyadri set-up) | all 8 stages of the Sahyadri pipeline, from pkdgrav3 through Rockstar and consistent-trees to its verify step; SIDM / CDM wall 1.12, max RSS +56 B per particle |
 | swarm 128^3 L200, 6 ranks over 3 nodes, 3 restarts | all 11 outputs, the same IDs, z = 0 P(k) within 1.2e-3 of a one-node run for k <= 0.96 h/Mpc; events within the spread between realizations (~1%); one checkpoint restored on 5, 14 and 42 domains gives totals within 0.11% |
-| release check (this tag against the code before it) | Mac: Test 1 bitwise; a 64^3 SIDM run with compressed output: SIDM lines and checkpoints identical, every snapshot block identical (a file orders its blocks as the writer threads finish, which varies from run to run), headers differ only in `code_git`, time and the new `sidm` block; swarm: `verify_bitwise.pbs` (see the WORKLOG) |
+| release check (this tag against the code before it) | Mac: Test 1 bitwise; a 64^3 SIDM run with compressed output: SIDM lines and checkpoints identical, every snapshot block identical (a file orders its blocks as the writer threads finish, which varies from run to run), headers differ only in `code_git`, time and the new `sidm` block. swarm, the candidate built by `install_sidm.sh` (job 1803308): Test 1 PASS, bitwise on 1, 2 and 4 ranks and to the reference (16422 events); Test 5's z = 0 snapshot and its 3912 SIDM lines bitwise those of the 650f8bd6-era install |
 
 ## Behaviour to know
 
