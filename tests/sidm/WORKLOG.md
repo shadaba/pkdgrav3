@@ -1333,6 +1333,19 @@ Machines: **Mac** = laptop (8 threads, one process); **leap** = one node, Xeon G
   pipeline_rerun.pbs (REF), mem256.pbs (PAR), spread128.pbs and restore128.pbs, verify_fix/list/margin.pbs,
   side128.pbs and test1_np.pbs (build_swarm_fix), the infall scripts (build_vdep), smoke.pbs, mdl/stock_np8.pbs.
 
+### 2026-12-27: release v3.5.1-sidm.2 (main merged; Python tools only)
+- Merge 0b0b5fc4 of `main` (5cfed5d9, v3.5.1-snapcomp.2) into sidm: pkd_drain's stall watchdog and split
+  checkpoints, PkcSnapshot(partial=True). `git diff v3.5.1-sidm.1` touches tools/ and documents only: the compiled
+  sources are those of sidm.1.
+- verify_bitwise 1803421 (swarm, a build of 0b0b5fc4): Test 1 PASS on 1, 2 and 4 ranks, bitwise across them and to
+  2026-12-23 (16422 events, velocities bitwise); Test 5 s1m16k4: z = 0 snapshot bitwise identical to
+  test5_install49, SIDM lines 3912 / 3912, none differing; wall 1266 s (1230), max RSS 1,865,808 kB (1,876,744).
+- Restart through the pipeline (128^3 L100, sigma/m = 1, 2 ranks x 18 threads, swarm; sandbox v1.1.0): job 1803422
+  stopped by a STOP file at step 1203; job 1803578 restored that checkpoint and ran to z = 0 (101 / 101 outputs);
+  the event total goes on (52552 before, 52650 at the first line after). Rockstar, consistent-trees, vahc, dprof,
+  Parquet and verify (1803579-1803584): exit 0, verify PASSED, 770 table checks against the ASCII passed.
+- Not tested: more than one node with this build (sidm.1's 3-node 128^3 test covers the same compiled code).
+
 ## TODO (deferred, user decision 2026-12-16)
 - Multi-node SIDM tests and large runs (e.g. 2048^3, L = 200 Mpc/h) come only after all single-node tests are finished and accepted, and will be run on a different system (not leap/pride).
   Memory estimate for 2048^3 (8.6e9 particles), from pkdgrav3's "Particles: N bytes" log lines and /usr/bin/time max RSS of the 256^3 L100 runs: SIDM particle 120 B (CDM 48 B: +48 B SIDMFIELDS, +12 B acceleration for bSIDMSyncVel, +4 B density, +4 B ball), x1.1 (dExtraStore), + ~45 B tree/ephemeral: ~180 B/particle -> ~1.55 TB, ~1.7-1.9 TB with overheads (CDM ~1.0 TB). Measured SIDM - CDM at 256^3 (no sync): 69 B/particle vs 62 B predicted. Savings: bSIDMSyncVel off -13 B, bMemIntegerPosition -13 B (untested with SIDM), diagnostic fields -12-16 B (code change).

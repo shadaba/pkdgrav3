@@ -1,20 +1,25 @@
-# Self-interacting dark matter (branch `sidm`): release v3.5.1-sidm.1
+# Self-interacting dark matter (branch `sidm`): release v3.5.1-sidm.2
 
 pkdgrav3 3.5.1 with the compressed snapshot output of `v3.5.1-snapcomp.1` and Monte Carlo self-interacting dark
 matter (SIDM): elastic, isotropic scattering with a constant or velocity-dependent cross-section. Branch `sidm` of
-https://github.com/shadaba/pkdgrav3, release tag `v3.5.1-sidm.1`. Every test and measurement behind this page,
+https://github.com/shadaba/pkdgrav3, release tag `v3.5.1-sidm.2`. Every test and measurement behind this page,
 with how it was made, is in [tests/sidm/WORKLOG.md](../tests/sidm/WORKLOG.md).
+
+`v3.5.1-sidm.2` (27 Dec 2026) has the compiled sources of `v3.5.1-sidm.1`: runs give the same results, and one
+release can restart the other's checkpoints. It adds the Python tools of branch `main` at `v3.5.1-snapcomp.2`:
+`pkd_drain` abandons and retries a stalled copy and drains checkpoints split between two directories, and
+`PkcSnapshot(partial=True)` reads snapshots archived in part.
 
 ## Which code ran a simulation
 
 | where | what it says |
 |---|---|
-| first line of every run's log (a restore too) | `pkdgrav3 3.5.1 (git v3.5.1-sidm.1) using Python 3.x.y` |
+| first line of every run's log (a restore too) | `pkdgrav3 3.5.1 (git v3.5.1-sidm.2) using Python 3.x.y` |
 | every compressed snapshot, info JSON (`.pkc` header) | `sim.code_git`: the same string; `sidm`: the model and its parameters ([snapcomp_format.md](snapcomp_format.md)) |
 | an install made by sahyadri-sandbox `install_sidm.sh` | its `README.txt`: release, commit, compilers, build flags |
 
 The string is `git describe` of the source tree, taken when CMake configures the build: the tag when built at it,
-`v3.5.1-sidm.1-<commits>-g<hash>` from a later commit, `-dirty` with local changes. Configure again after a
+`v3.5.1-sidm.2-<commits>-g<hash>` from a later commit, `-dirty` with local changes. Configure again after a
 checkout (`tools/pegasus/compile_pegasus.sh` always does), or the string names the previous source.
 
 ## Method
@@ -106,8 +111,8 @@ All in [parameters.toml](../parameters.toml), section "Self-Interacting Dark Mat
 
 ## Build and deploy
 
-- Any machine: as pkdgrav3 ([install.rst](install.rst)), from the tag (`git checkout v3.5.1-sidm.1`).
-- Sahyadri on swarm: `PKD_COMMIT=v3.5.1-sidm.1 bash scripts/pkdgrav3_pipeline/install_sidm.sh swarm <dir>` in
+- Any machine: as pkdgrav3 ([install.rst](install.rst)), from the tag (`git checkout v3.5.1-sidm.2`).
+- Sahyadri on swarm: `PKD_COMMIT=v3.5.1-sidm.2 bash scripts/pkdgrav3_pipeline/install_sidm.sh swarm <dir>` in
   sahyadri-sandbox (its guide, section 20.1), which builds with `tools/pegasus/compile_pegasus.sh` (CMake Release,
   `TARGET_ARCHITECTURE=icelake-server`, the production conda compilers); check the build with
   `tests/sidm/swarm/verify_bitwise.pbs` (Test 1 on 1, 2 and 4 ranks; Test 5 bitwise against a reference).
